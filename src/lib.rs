@@ -344,8 +344,7 @@ mod tests {
 
         // Test generate
         let plate = license_plate::generate(None);
-        assert!(plate.is_some());
-        assert_eq!(plate.unwrap().len(), 7);
+        assert_eq!(plate.len(), 7);
     }
 
     #[test]

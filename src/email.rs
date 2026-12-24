@@ -9,17 +9,22 @@ use std::sync::OnceLock;
 fn email_regex() -> &'static Regex {
     static EMAIL_REGEX: OnceLock<Regex> = OnceLock::new();
     EMAIL_REGEX.get_or_init(|| {
-        // Note: Rust's regex crate doesn't support lookahead/lookbehind,
-        // so we check for starting dot separately in the is_valid function
-        Regex::new(r"^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$").unwrap()
+        // The regex crate has no lookahead, so `is_valid` checks the dots.
+        Regex::new(concat!(
+            r"(?i-u)^[a-z0-9_'+\-.]*[a-z0-9_+-]@",
+            r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+",
+            r"(?:[a-z]{2,63}|xn--[a-z0-9-]{0,58}[a-z0-9])$",
+        ))
+        .expect("Invalid email regex")
     })
 }
 
 /// Check if a string corresponds to a valid email address.
 ///
-/// This function validates an email address according to the rules generally
-/// following the specifications defined by RFC 5322 (updated by RFC 5322bis),
-/// which is the widely accepted standard for email address formats.
+/// This is a practical subset of RFC 5322: an unquoted local part of letters,
+/// digits and `_ ' + - .`, with up to 64 characters and no dot at the ends or
+/// repeated, and a domain of valid labels with a top-level domain. The whole
+/// address has up to 254 characters.
 ///
 /// # Arguments
 ///
@@ -42,45 +47,11 @@ fn email_regex() -> &'static Regex {
 /// assert_eq!(is_valid(""), false);
 /// ```
 pub fn is_valid(email: &str) -> bool {
-    if email.is_empty() {
+    if email.len() > 254 || email.find('@').is_some_and(|at| at > 64) {
         return false;
     }
 
-    // Check if email starts with a dot (not allowed)
-    if email.starts_with('.') {
-        return false;
-    }
-
-    // Check for consecutive dots (not allowed)
-    if email.contains("..") {
-        return false;
-    }
-
-    // Check if there's an @ symbol
-    if !email.contains('@') {
-        return false;
-    }
-
-    // Split by @ to check domain separately
-    let parts: Vec<&str> = email.split('@').collect();
-    if parts.len() != 2 {
-        return false;
-    }
-
-    let local_part = parts[0];
-    let domain = parts[1];
-
-    // Check if local part ends with a dot (not allowed)
-    if local_part.ends_with('.') {
-        return false;
-    }
-
-    // Check if domain starts with a dot (not allowed)
-    if domain.starts_with('.') {
-        return false;
-    }
-
-    email_regex().is_match(email)
+    !email.starts_with('.') && !email.contains("..") && email_regex().is_match(email)
 }
 
 #[cfg(test)]
@@ -165,12 +136,30 @@ mod tests {
     #[test]
     fn test_is_valid_special_characters() {
         // Allowed special characters in local part
-        assert!(is_valid("user%test@example.com"));
+        assert!(!is_valid("user%test@example.com"));
         assert!(is_valid("user+mailbox@example.com"));
 
         // Disallowed special characters
         assert!(!is_valid("user#test@example.com"));
         assert!(!is_valid("user@test@example.com"));
         assert!(!is_valid("user!test@example.com"));
+    }
+
+    #[test]
+    fn test_is_valid_domain_and_lengths() {
+        assert!(is_valid("o'brien+tag@sub.example.com.br"));
+        assert!(is_valid("joao@exemplo.xn--p1ai"));
+        assert!(is_valid(&format!("{}@example.com", "a".repeat(64))));
+        assert!(!is_valid(&format!("{}@example.com", "a".repeat(65))));
+        assert!(!is_valid(&format!("a@{}com", "abcdefgh.".repeat(29))));
+        for email in [
+            "a%b@example.com",
+            "a@-example.com",
+            "a@example-.com",
+            "a@b.c0m",
+            "a@\u{212a}.com",
+        ] {
+            assert!(!is_valid(email), "{}", email);
+        }
     }
 }
