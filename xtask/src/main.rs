@@ -9,14 +9,19 @@
 //! `--from` reads the files from a folder instead of downloading them, for when a source refuses
 //! automated requests. Each generator names the file it looks for.
 
+mod banks;
+mod cbo;
 mod cest;
+mod cfop;
 mod cid10;
 mod dataset;
 mod ibs_cbs;
 mod isbn_ranges;
+mod legal_natures;
 mod markup;
 mod municipality_area_codes;
 mod nbs;
+mod ncm;
 mod service_items;
 mod sheet;
 mod source;
@@ -31,12 +36,17 @@ type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 type Generator = fn(&Source) -> Result<Vec<Dataset>>;
 
 const GENERATORS: &[(&str, Generator)] = &[
+    ("banks", banks::generate),
+    ("cbo", cbo::generate),
     ("cest", cest::generate),
+    ("cfop", cfop::generate),
     ("cid10", cid10::generate),
     ("ibs_cbs", ibs_cbs::generate),
     ("isbn_ranges", isbn_ranges::generate),
+    ("legal_natures", legal_natures::generate),
     ("municipality_area_codes", municipality_area_codes::generate),
     ("nbs", nbs::generate),
+    ("ncm", ncm::generate),
     ("service_items", service_items::generate),
 ];
 

@@ -190,12 +190,17 @@ The files below are generated from their official source by `xtask/`, a separate
 
 | Table | File in `src/data` | Source | File `--from` reads |
 |---|---|---|---|
+| `banks` | `banks.json` | Banco Central, ParticipantesSTR | `ParticipantesSTR.csv` |
+| `cbo` | `cbo.json` | MTE, CBO 2002 | `CBO2002 - Ocupacao.csv` |
 | `cest` | `cest.json` | CONFAZ, Convênio ICMS 142/18 | `CV142_18.html` |
+| `cfop` | `cfop.json` | CONFAZ, Convênio SINIEF s/nº 1970 | `cfop_cvsn_1-6.24.html` |
 | `cid10` | `cid10.json` | DATASUS, CID-10 V2008 | `CID10CSV.zip` |
 | `ibs_cbs` | `cstIbsCbs.json`, `classTrib.json` | Portal Nacional da NF-e | `diversos.html`, `informes_tecnicos.html`, `classificacao_tributaria.xlsx` |
 | `isbn_ranges` | `isbnRanges.json` | International ISBN Agency, RangeMessage | `export_rangemessage.xml` |
+| `legal_natures` | `legalNature.json` | IBGE/CONCLA, Natureza Jurídica 2021 | `CONCLA-TNJ2021-EstruturaDetalhada.pdf` |
 | `municipality_area_codes` | `municipalityAreaCodes.json` | Anatel, PGCN | `pgcn.zip` |
 | `nbs` | `nbs.json` | MDIC, NBS 2.0 | `NBSa_2-0.csv` |
+| `ncm` | `ncm.json` | Portal Único Siscomex | `ncm.json` |
 | `service_items` | `serviceItems.json` | Sistema Nacional NFS-e, ANEXO B | `documentacao-atual.html`, `anexo_b.xlsx` |
 
 ```bash
@@ -212,6 +217,8 @@ cargo run --manifest-path xtask/Cargo.toml -- --from ~/Downloads municipality_ar
 - A generator fails, without writing anything, when the source is unavailable, has another layout or has too few entries.
 - A table that did not change keeps its file as it is, `fetchedAt` included.
 - `cid10` only accepts the archive whose SHA-256 is in `xtask/src/cid10.rs`. The four `U07` codes are copied by hand from another DATASUS table.
+- `cbo` only works with `--from`, because the site asks for a reCAPTCHA, and only accepts the file whose SHA-256 is in `xtask/src/cbo.rs`.
+- The retired codes of `legal_natures` are copied by hand from the CONCLA correspondence tables.
 
 The other files of `src/data` do not have a generator yet; each one cites its source.
 
@@ -487,12 +494,17 @@ Os arquivos abaixo são gerados a partir da fonte oficial por `xtask/`, uma crat
 
 | Tabela | Arquivo em `src/data` | Fonte | Arquivo que `--from` lê |
 |---|---|---|---|
+| `banks` | `banks.json` | Banco Central, ParticipantesSTR | `ParticipantesSTR.csv` |
+| `cbo` | `cbo.json` | MTE, CBO 2002 | `CBO2002 - Ocupacao.csv` |
 | `cest` | `cest.json` | CONFAZ, Convênio ICMS 142/18 | `CV142_18.html` |
+| `cfop` | `cfop.json` | CONFAZ, Convênio SINIEF s/nº 1970 | `cfop_cvsn_1-6.24.html` |
 | `cid10` | `cid10.json` | DATASUS, CID-10 V2008 | `CID10CSV.zip` |
 | `ibs_cbs` | `cstIbsCbs.json`, `classTrib.json` | Portal Nacional da NF-e | `diversos.html`, `informes_tecnicos.html`, `classificacao_tributaria.xlsx` |
 | `isbn_ranges` | `isbnRanges.json` | International ISBN Agency, RangeMessage | `export_rangemessage.xml` |
+| `legal_natures` | `legalNature.json` | IBGE/CONCLA, Natureza Jurídica 2021 | `CONCLA-TNJ2021-EstruturaDetalhada.pdf` |
 | `municipality_area_codes` | `municipalityAreaCodes.json` | Anatel, PGCN | `pgcn.zip` |
 | `nbs` | `nbs.json` | MDIC, NBS 2.0 | `NBSa_2-0.csv` |
+| `ncm` | `ncm.json` | Portal Único Siscomex | `ncm.json` |
 | `service_items` | `serviceItems.json` | Sistema Nacional NFS-e, ANEXO B | `documentacao-atual.html`, `anexo_b.xlsx` |
 
 ```bash
@@ -509,6 +521,8 @@ cargo run --manifest-path xtask/Cargo.toml -- --from ~/Downloads municipality_ar
 - O gerador falha, sem escrever nada, quando a fonte está fora do ar, mudou de formato ou tem poucas entradas.
 - Uma tabela que não mudou mantém o arquivo como está, inclusive o `fetchedAt`.
 - `cid10` só aceita o arquivo cujo SHA-256 está em `xtask/src/cid10.rs`. Os quatro códigos `U07` são copiados à mão de outra tabela do DATASUS.
+- `cbo` só funciona com `--from`, porque o site pede reCAPTCHA, e só aceita o arquivo cujo SHA-256 está em `xtask/src/cbo.rs`.
+- Os códigos extintos de `legal_natures` são copiados à mão das tabelas de correspondência da CONCLA.
 
 Os outros arquivos de `src/data` ainda não têm gerador; cada um cita sua fonte.
 
