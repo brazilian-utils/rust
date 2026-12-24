@@ -175,6 +175,7 @@ The files below are generated from their official source by `xtask/`, a separate
 | Table | File in `src/data` | Source | File `--from` reads |
 |---|---|---|---|
 | `cest` | `cest.json` | CONFAZ, Convênio ICMS 142/18 | `CV142_18.html` |
+| `cid10` | `cid10.json` | DATASUS, CID-10 V2008 | `CID10CSV.zip` |
 | `ibs_cbs` | `cstIbsCbs.json`, `classTrib.json` | Portal Nacional da NF-e | `diversos.html`, `informes_tecnicos.html`, `classificacao_tributaria.xlsx` |
 | `municipality_area_codes` | `municipalityAreaCodes.json` | Anatel, PGCN | `pgcn.zip` |
 | `nbs` | `nbs.json` | MDIC, NBS 2.0 | `NBSa_2-0.csv` |
@@ -193,6 +194,7 @@ cargo run --manifest-path xtask/Cargo.toml -- --from ~/Downloads municipality_ar
 
 - A generator fails, without writing anything, when the source is unavailable, has another layout or has too few entries.
 - A table that did not change keeps its file as it is, `fetchedAt` included.
+- `cid10` only accepts the archive whose SHA-256 is in `xtask/src/cid10.rs`. The four `U07` codes are copied by hand from another DATASUS table.
 
 The other files of `src/data` do not have a generator yet; each one cites its source.
 
@@ -453,6 +455,7 @@ Os arquivos abaixo são gerados a partir da fonte oficial por `xtask/`, uma crat
 | Tabela | Arquivo em `src/data` | Fonte | Arquivo que `--from` lê |
 |---|---|---|---|
 | `cest` | `cest.json` | CONFAZ, Convênio ICMS 142/18 | `CV142_18.html` |
+| `cid10` | `cid10.json` | DATASUS, CID-10 V2008 | `CID10CSV.zip` |
 | `ibs_cbs` | `cstIbsCbs.json`, `classTrib.json` | Portal Nacional da NF-e | `diversos.html`, `informes_tecnicos.html`, `classificacao_tributaria.xlsx` |
 | `municipality_area_codes` | `municipalityAreaCodes.json` | Anatel, PGCN | `pgcn.zip` |
 | `nbs` | `nbs.json` | MDIC, NBS 2.0 | `NBSa_2-0.csv` |
@@ -471,6 +474,7 @@ cargo run --manifest-path xtask/Cargo.toml -- --from ~/Downloads municipality_ar
 
 - O gerador falha, sem escrever nada, quando a fonte está fora do ar, mudou de formato ou tem poucas entradas.
 - Uma tabela que não mudou mantém o arquivo como está, inclusive o `fetchedAt`.
+- `cid10` só aceita o arquivo cujo SHA-256 está em `xtask/src/cid10.rs`. Os quatro códigos `U07` são copiados à mão de outra tabela do DATASUS.
 
 Os outros arquivos de `src/data` ainda não têm gerador; cada um cita sua fonte.
 
