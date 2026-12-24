@@ -3,6 +3,7 @@
 /// Data source: Banco Central do Brasil STR participants list; see
 /// `src/data/banks.json` for provenance. Only institutions with a COMPE
 /// code are included.
+use crate::mask;
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::sync::OnceLock;
@@ -56,7 +57,8 @@ fn by_ispb() -> &'static HashMap<String, Bank> {
 ///
 /// # Arguments
 ///
-/// * `code` - The COMPE code, with or without leading zeros.
+/// * `code` - The COMPE code, with or without leading zeros. Characters other
+///   than digits are ignored.
 ///
 /// # Returns
 ///
@@ -74,18 +76,19 @@ fn by_ispb() -> &'static HashMap<String, Bank> {
 /// assert_eq!(get_by_code("999"), None);
 /// ```
 pub fn get_by_code(code: &str) -> Option<Bank> {
-    if !code.chars().all(|c| c.is_ascii_digit()) || code.is_empty() {
+    let digits = mask::only_digits(code);
+    if digits.is_empty() {
         return None;
     }
-    let padded = format!("{:0>3}", code);
-    by_code().get(&padded).cloned()
+    by_code().get(&format!("{:0>3}", digits)).cloned()
 }
 
-/// Looks a bank up by its 8-digit ISPB.
+/// Looks a bank up by its 8-character ISPB.
 ///
 /// # Arguments
 ///
-/// * `value` - The ISPB, with or without leading zeros.
+/// * `value` - The ISPB, with or without leading zeros. Separators and case are
+///   ignored.
 ///
 /// # Returns
 ///
@@ -102,11 +105,11 @@ pub fn get_by_code(code: &str) -> Option<Bank> {
 /// assert_eq!(get_by_ispb("99999999"), None);
 /// ```
 pub fn get_by_ispb(value: &str) -> Option<Bank> {
-    if !value.chars().all(|c| c.is_ascii_digit()) || value.is_empty() {
+    let ispb = mask::only_alphanumerics(value);
+    if ispb.is_empty() {
         return None;
     }
-    let padded = format!("{:0>8}", value);
-    by_ispb().get(&padded).cloned()
+    by_ispb().get(&format!("{:0>8}", ispb)).cloned()
 }
 
 /// Returns every bank with a COMPE code from the Banco Central do Brasil
@@ -169,5 +172,15 @@ mod tests {
     fn test_list_has_the_participants_outside_the_compe_clearing() {
         assert_eq!(list().len(), 463);
         assert_eq!(get_by_code("260").unwrap().ispb, "18236120");
+    }
+
+    #[test]
+    fn test_lookup_ignores_symbols() {
+        assert_eq!(get_by_code(" 341 "), get_by_code("341"));
+        assert_eq!(get_by_code("n.º 341"), get_by_code("341"));
+        assert_eq!(get_by_code("0341"), None);
+        assert_eq!(get_by_ispb("60.701.190"), get_by_code("341"));
+        assert_eq!(get_by_ispb("0").unwrap().code, "001");
+        assert_eq!(get_by_ispb("--"), None);
     }
 }

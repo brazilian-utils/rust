@@ -488,66 +488,7 @@ fn round_decimal(value: f64, precision: usize) -> (String, String) {
 /// assert_eq!(parse(""), 0.0);
 /// ```
 pub fn parse(value: &str) -> f64 {
-    let trimmed = value.trim();
-    if trimmed.is_empty() {
-        return 0.0;
-    }
-
-    let negative = trimmed.starts_with('-');
-
-    // Keep only digits and the two possible separators; everything else
-    // (currency symbol, spaces, letters) is noise.
-    let cleaned: String = trimmed
-        .chars()
-        .filter(|c| c.is_ascii_digit() || *c == '.' || *c == ',')
-        .collect();
-
-    if cleaned.is_empty() {
-        return 0.0;
-    }
-
-    let last_sep_idx = cleaned.rfind(['.', ',']);
-
-    let (int_part, frac_part): (String, String) = match last_sep_idx {
-        Some(idx) => {
-            let after = &cleaned[idx + 1..];
-            if !after.is_empty() && after.len() <= 2 && after.chars().all(|c| c.is_ascii_digit()) {
-                let before = &cleaned[..idx];
-                let int_digits: String = before.chars().filter(|c| c.is_ascii_digit()).collect();
-                (int_digits, after.to_string())
-            } else {
-                let digits: String = cleaned.chars().filter(|c| c.is_ascii_digit()).collect();
-                (digits, String::new())
-            }
-        }
-        None => {
-            // No separator at all: the whole value is read as cents.
-            let digits: String = cleaned.chars().filter(|c| c.is_ascii_digit()).collect();
-            let cents: i64 = digits.parse().unwrap_or(0);
-            let result = cents as f64 / 100.0;
-            return if negative { -result } else { result };
-        }
-    };
-
-    let int_val: f64 = if int_part.is_empty() {
-        0.0
-    } else {
-        int_part.parse().unwrap_or(0.0)
-    };
-    let frac_val: f64 = if frac_part.is_empty() {
-        0.0
-    } else {
-        let frac_digits = frac_part.len() as i32;
-        let numer: f64 = frac_part.parse().unwrap_or(0.0);
-        numer / 10f64.powi(frac_digits)
-    };
-
-    let result = int_val + frac_val;
-    if negative {
-        -result
-    } else {
-        result
-    }
+    parse_with_options(value, None)
 }
 
 /// Options of [`parse_with_options`].

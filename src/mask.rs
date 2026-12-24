@@ -44,6 +44,17 @@ pub(crate) fn is_repeated(value: &str) -> bool {
     }
 }
 
+/// The digits of a value written with separators between them, never at the ends.
+/// White space may surround the value.
+pub(crate) fn separated_digits(value: &str) -> Option<String> {
+    let value = value.trim_matches(is_space);
+    let is_edge = |c: Option<char>| c.is_some_and(|c| c.is_ascii_digit());
+    let is_written = is_edge(value.chars().next())
+        && is_edge(value.chars().next_back())
+        && value.chars().all(|c| c.is_ascii_digit() || is_separator(c));
+    is_written.then(|| only_digits(value))
+}
+
 /// Reads characters printed in groups of the given sizes, in upper case.
 ///
 /// Any run of separators may stand between two groups, and white space may
@@ -204,5 +215,13 @@ mod tests {
         assert_eq!(lookup_code("1-23", &[2, 2]), None);
         assert_eq!(lookup_code("12345", &[2, 2]), None);
         assert_eq!(lookup_code("", &[2, 2]), None);
+    }
+
+    #[test]
+    fn test_separated_digits() {
+        assert_eq!(separated_digits(" 1-2 ./3 "), Some("123".to_string()));
+        for value in ["", "-", "1-", "-1", "1a2"] {
+            assert_eq!(separated_digits(value), None, "{}", value);
+        }
     }
 }
