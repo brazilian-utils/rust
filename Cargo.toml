@@ -11,6 +11,8 @@ documentation = "https://docs.rs/brazilian_utils"
 keywords = ["brazil", "cpf", "cnpj", "validation", "formatting"]
 categories = ["localization", "parsing"]
 readme = "README.md"
+# The conformance suite is only for the development of the crate
+exclude = ["/api-contract", "/tests"]
 
 [package.metadata.release]
 # Don't publish to crates.io automatically (let GitHub Actions do it)
@@ -32,3 +34,8 @@ serde_json = "1.0"
 unicode-normalization = "0.1"
 chrono = "0.4"
 regex = "1.10"
+
+# API contract harness (tests/api_contract.rs): its own `main` reports one test per case.
+[[test]]
+name = "api_contract"
+harness = false
