@@ -158,21 +158,22 @@ fn registry() -> BTreeMap<&'static str, Adapter> {
             ok(cep::generate())
         }),
         ("cep.getAddressInfo", |a| {
-            let options = Some(cep::GetAddressInfoByCepOptions {
-                raise_exceptions: true,
-            });
-            match cep::get_address_from_cep(&code(a, 0)?, options) {
+            let o = Fields::optional(a, 1, &["providers", "timeoutMs"])?;
+            let options = cep::GetAddressInfoOptions {
+                providers: o.opt("providers")?,
+                timeout_ms: o.opt("timeoutMs")?,
+            };
+            match cep::get_address_info(&code(a, 0)?, Some(options)) {
                 Ok(address) => ok(address),
                 Err(error) => Err(CallError::Threw(error.to_string())),
             }
         }),
         ("cep.getInfoByAddress", |a| {
             let p = Fields::required(a, 0, &["federalUnit", "city", "street"])?;
-            match cep::get_cep_information_from_address(cep::GetCepInfoByAddressParams {
+            match cep::get_info_by_address(cep::GetInfoByAddressParams {
                 federal_unit: p.string("federalUnit")?,
                 city: p.string("city")?,
                 street: p.string("street")?,
-                raise_exceptions: true,
             }) {
                 Ok(addresses) => ok(addresses),
                 Err(error) => Err(CallError::Threw(error.to_string())),

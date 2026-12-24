@@ -164,9 +164,10 @@ assert_eq!(formatado, Some("01310-200".to_string()));
 assert_eq!(cep::get_state("01310-200").unwrap().code, "SP");
 
 // Buscar endereço pelo CEP (requer internet)
-if let Ok(Some(endereco)) = cep::get_address_from_cep("01310200", None) {
-    println!("Rua: {}", endereco.logradouro);
-    println!("Cidade: {}", endereco.localidade);
+match cep::get_address_info("01310-200", None) {
+    Ok(endereco) => println!("{}, {}", endereco.street, endereco.city),
+    Err(cep::GetAddressInfoError::NotFound(_)) => println!("CEP não existe"),
+    Err(erro) => println!("Tente de novo mais tarde: {}", erro),
 }
 ```
 
@@ -685,7 +686,7 @@ assert!(date_utils::get_holidays(2024).iter().any(|h| h.name == "Natal"));
 | Módulo | Funções | Descrição |
 |--------|---------|-----------|  
 | `boleto` | `is_valid`, `validate`, `get_info`, `generate_with_params`, `format_with_options` | Validação de linha digitável de boleto |
-| `cep` | `is_valid`, `format`, `format_cep`, `remove_symbols`, `generate`, `get_address_from_cep`, `get_cep_information_from_address` | Validação de CEP e busca de endereço |
+| `cep` | `is_valid`, `format`, `format_cep`, `remove_symbols`, `generate`, `get_address_info`, `get_info_by_address`, `get_address_from_cep`, `get_cep_information_from_address` | Validação de CEP e busca de endereço |
 | `cnh` | `is_valid_cnh` | Validação de CNH |
 | `cnpj` | `is_valid`, `validate`, `format`, `format_cnpj`, `remove_symbols`, `generate`, `hashdigit`, `compute_checksum`, `get_info`, `parse_with_version` | Validação de registro empresarial |
 | `cpf` | `is_valid`, `validate`, `format`, `format_cpf`, `remove_symbols`, `generate`, `hashdigit`, `compute_checksum`, `get_info`, `generate_for_state` | Validação de CPF |
@@ -917,9 +918,10 @@ assert_eq!(formatted, Some("01310-200".to_string()));
 assert_eq!(cep::get_state("01310-200").unwrap().code, "SP");
 
 // Get address from CEP (requires internet)
-if let Ok(Some(address)) = cep::get_address_from_cep("01310200", None) {
-    println!("Street: {}", address.logradouro);
-    println!("City: {}", address.localidade);
+match cep::get_address_info("01310-200", None) {
+    Ok(address) => println!("{}, {}", address.street, address.city),
+    Err(cep::GetAddressInfoError::NotFound(_)) => println!("no such CEP"),
+    Err(error) => println!("try again later: {}", error),
 }
 ```
 
@@ -1438,7 +1440,7 @@ assert!(date_utils::get_holidays(2024).iter().any(|h| h.name == "Natal"));
 | Module | Functions | Description |
 |--------|-----------|-------------|
 | `boleto` | `is_valid`, `validate`, `get_info`, `generate_with_params`, `format_with_options` | Bank slip digitable line validation |
-| `cep` | `is_valid`, `format`, `format_cep`, `remove_symbols`, `generate`, `get_address_from_cep`, `get_cep_information_from_address` | Postal code validation and address lookup |
+| `cep` | `is_valid`, `format`, `format_cep`, `remove_symbols`, `generate`, `get_address_info`, `get_info_by_address`, `get_address_from_cep`, `get_cep_information_from_address` | Postal code validation and address lookup |
 | `cnh` | `is_valid_cnh` | Driver's license validation |
 | `cnpj` | `is_valid`, `validate`, `format`, `format_cnpj`, `remove_symbols`, `generate`, `hashdigit`, `compute_checksum`, `get_info`, `parse_with_version` | Company registration validation |
 | `cpf` | `is_valid`, `validate`, `format`, `format_cpf`, `remove_symbols`, `generate`, `hashdigit`, `compute_checksum`, `get_info`, `generate_for_state` | Individual taxpayer validation |
