@@ -13,6 +13,7 @@ mod cest;
 mod cid10;
 mod dataset;
 mod ibs_cbs;
+mod isbn_ranges;
 mod markup;
 mod municipality_area_codes;
 mod nbs;
@@ -33,6 +34,7 @@ const GENERATORS: &[(&str, Generator)] = &[
     ("cest", cest::generate),
     ("cid10", cid10::generate),
     ("ibs_cbs", ibs_cbs::generate),
+    ("isbn_ranges", isbn_ranges::generate),
     ("municipality_area_codes", municipality_area_codes::generate),
     ("nbs", nbs::generate),
     ("service_items", service_items::generate),
