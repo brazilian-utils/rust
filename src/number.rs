@@ -10,11 +10,22 @@ pub struct ConvertNumberToWordsOptions {
     pub feminine: Option<bool>,
 }
 
-/// Best-effort feminization of a masculine number-words string: "um" ->
-/// "uma", "dois" -> "duas", and every "...entos" hundred word -> "...entas".
+/// Feminine form of a masculine number-words string: "um" -> "uma",
+/// "dois" -> "duas", and every "...entos" hundred word -> "...entas".
+///
+/// What multiplies "milhão", "bilhão" and so on stays masculine: "dois milhões
+/// duas mil e duas".
 fn feminize(s: &str) -> String {
-    s.split(' ')
-        .map(|w| match w {
+    let words: Vec<&str> = s.split(' ').collect();
+    let masculine = words
+        .iter()
+        .rposition(|w| w.ends_with("lhão") || w.ends_with("lhões"))
+        .map_or(0, |i| i + 1);
+    words
+        .iter()
+        .enumerate()
+        .map(|(i, &w)| match w {
+            _ if i < masculine => w.to_string(),
             "um" => "uma".to_string(),
             "dois" => "duas".to_string(),
             w if w.len() > 2 && w.ends_with("entos") => format!("{}as", &w[..w.len() - 2]),
@@ -97,6 +108,19 @@ mod tests {
         assert_eq!(convert_to_words(f64::NAN, None), "");
         assert_eq!(convert_to_words(f64::INFINITY, None), "");
         assert_eq!(convert_to_words(1e18, None), "");
+    }
+
+    #[test]
+    fn test_convert_to_words_feminine_keeps_the_masculine_multiplier() {
+        for (value, expected) in [
+            (2_000_000.0, "dois milhões"),
+            (2_002_002.0, "dois milhões duas mil e duas"),
+            (200_000_200.0, "duzentos milhões e duzentas"),
+        ] {
+            let feminine = Some(true);
+            let options = Some(ConvertNumberToWordsOptions { feminine });
+            assert_eq!(convert_to_words(value, options), expected);
+        }
     }
 
     #[test]

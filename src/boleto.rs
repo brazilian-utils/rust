@@ -339,7 +339,7 @@ pub fn format_with_options(value: &str, options: Option<FormatBoletoOptions>) ->
 }
 
 /// Generates a valid random Brazilian bank slip (boleto) number: a 47-digit
-/// cobrança bancária linha digitável that passes [`is_valid`].
+/// cobrança bancária linha digitável, in reais, that passes [`is_valid`].
 ///
 /// # Examples
 ///
@@ -351,34 +351,7 @@ pub fn format_with_options(value: &str, options: Option<FormatBoletoOptions>) ->
 /// assert!(is_valid(&boleto));
 /// ```
 pub fn generate() -> String {
-    let mut rng = rand::thread_rng();
-    let rand_digits = |rng: &mut rand::rngs::ThreadRng, n: usize| -> String {
-        (0..n).map(|_| rng.gen_range(0..=9).to_string()).collect()
-    };
-
-    let field0_4 = rand_digits(&mut rng, 4);
-    let field4_9 = rand_digits(&mut rng, 5);
-    let part1_data = format!("{}{}", field0_4, field4_9);
-    let check1 = get_mod10(&part1_data);
-
-    let field10_20 = rand_digits(&mut rng, 10);
-    let check2 = get_mod10(&field10_20);
-
-    let field21_31 = rand_digits(&mut rng, 10);
-    let check3 = get_mod10(&field21_31);
-
-    let field33_47 = rand_digits(&mut rng, 14);
-
-    let barcode_without_dv = format!(
-        "{}{}{}{}{}",
-        field0_4, field33_47, field4_9, field10_20, field21_31
-    );
-    let dv = get_mod11(&barcode_without_dv);
-
-    format!(
-        "{}{}{}{}{}{}{}{}{}",
-        field0_4, field4_9, check1, field10_20, check2, field21_31, check3, dv, field33_47
-    )
+    generate_with_params(None)
 }
 
 /// Parameters of [`generate_with_params`].
@@ -889,9 +862,12 @@ mod tests {
 
     #[test]
     fn test_generate() {
-        for _ in 0..20 {
+        for _ in 0..200 {
             let boleto = generate();
             assert_eq!(boleto.len(), 47);
+            // Always in reais: a random currency code makes an invalid boleto.
+            assert_eq!(&boleto[3..4], "9");
+            assert!(get_info(&boleto, None).is_some(), "{}", boleto);
             assert!(
                 is_valid(&boleto),
                 "generated boleto should be valid: {}",

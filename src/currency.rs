@@ -69,6 +69,23 @@ pub fn number_to_words(n: i64) -> String {
     }
 }
 
+/// What joins a group to the rest of the number.
+///
+/// Lei 14.822/2024 (LOA), art. 1º: no comma between groups, and "e" only before
+/// the last group, when it is below 100 or a round hundred: "mil e quatrocentos
+/// reais", "mil quinhentos e dezoito reais", "um milhão dois mil e cem reais".
+fn connector_before(mut rest: u64) -> &'static str {
+    // The last group: 2 for 2000, but 2100 has two of them.
+    while rest != 0 && rest % 1000 == 0 {
+        rest /= 1000;
+    }
+    if rest < 100 || (rest < 1000 && rest % 100 == 0) {
+        " e "
+    } else {
+        " "
+    }
+}
+
 /// Writes a number without sign in words.
 fn magnitude_to_words(n: u64) -> String {
     if n == 0 {
@@ -90,14 +107,7 @@ fn magnitude_to_words(n: u64) -> String {
             return quadrillion_text;
         }
 
-        // Lei 14.822/2024 (LOA), art. 1o: no comma between groups; "e" only
-        // joins the last group when it is < 100 or a round hundred (e.g.
-        // "mil e quatrocentos reais", "mil quinhentos e dezoito reais").
-        let connector = if remainder < 100 || remainder % 100 == 0 {
-            " e "
-        } else {
-            " "
-        };
+        let connector = connector_before(remainder);
         return format!(
             "{}{}{}",
             quadrillion_text,
@@ -121,14 +131,7 @@ fn magnitude_to_words(n: u64) -> String {
             return trillion_text;
         }
 
-        // Lei 14.822/2024 (LOA), art. 1o: no comma between groups; "e" only
-        // joins the last group when it is < 100 or a round hundred (e.g.
-        // "mil e quatrocentos reais", "mil quinhentos e dezoito reais").
-        let connector = if remainder < 100 || remainder % 100 == 0 {
-            " e "
-        } else {
-            " "
-        };
+        let connector = connector_before(remainder);
         return format!(
             "{}{}{}",
             trillion_text,
@@ -152,14 +155,7 @@ fn magnitude_to_words(n: u64) -> String {
             return billion_text;
         }
 
-        // Lei 14.822/2024 (LOA), art. 1o: no comma between groups; "e" only
-        // joins the last group when it is < 100 or a round hundred (e.g.
-        // "mil e quatrocentos reais", "mil quinhentos e dezoito reais").
-        let connector = if remainder < 100 || remainder % 100 == 0 {
-            " e "
-        } else {
-            " "
-        };
+        let connector = connector_before(remainder);
         return format!(
             "{}{}{}",
             billion_text,
@@ -183,14 +179,7 @@ fn magnitude_to_words(n: u64) -> String {
             return million_text;
         }
 
-        // Lei 14.822/2024 (LOA), art. 1o: no comma between groups; "e" only
-        // joins the last group when it is < 100 or a round hundred (e.g.
-        // "mil e quatrocentos reais", "mil quinhentos e dezoito reais").
-        let connector = if remainder < 100 || remainder % 100 == 0 {
-            " e "
-        } else {
-            " "
-        };
+        let connector = connector_before(remainder);
         return format!(
             "{}{}{}",
             million_text,
@@ -643,6 +632,13 @@ fn format_with_thousands_separator(mut num: i64) -> String {
     result.into_iter().collect()
 }
 
+/// The cents in the decimal digits of a positive value, when they fit.
+fn written_cents(value: f64) -> Option<i64> {
+    let text = value.to_string();
+    let (reais, fraction) = text.split_once('.').unwrap_or((&text, ""));
+    format!("{}{:0<2.2}", reais, fraction).parse().ok()
+}
+
 /// Converts a Real (BRL) value to its written text representation in Brazilian Portuguese.
 ///
 /// Prefer [`convert_to_words`], which also handles values that an `f64` cannot
@@ -672,8 +668,14 @@ pub fn convert_real_to_text(value: f64) -> String {
     // Truncate (do not round) to 2 decimal places. A tiny epsilon corrects
     // for binary floating point representation error (e.g. 0.29 * 100 ==
     // 28.999999999999996) without masking a genuine 3rd-decimal digit, which
-    // contributes at least 0.1 to the fractional part here.
-    let total_cents = (abs_value * 100.0 + 1e-9).floor() as i64;
+    // contributes at least 0.1 to the fractional part here. In large values the
+    // error is larger than the epsilon, and the written digits are the right ones.
+    let cents = abs_value * 100.0;
+    let rounded = (cents + 1e-9).floor() as i64;
+    let total_cents = match written_cents(abs_value) {
+        Some(written) if written > rounded || cents > MAX_SAFE_INTEGER => written,
+        _ => rounded,
+    };
 
     // Nothing left after truncating: zero has no sign.
     if total_cents == 0 && !value.is_nan() {
@@ -900,6 +902,21 @@ mod tests {
     }
 
     #[test]
+    fn test_number_to_words_joins_only_the_last_group() {
+        for (value, expected) in [
+            (1_002_000, "um milhão e dois mil"),
+            (1_002_100, "um milhão dois mil e cem"),
+            (1_100_100, "um milhão cem mil e cem"),
+            (1_123_000, "um milhão cento e vinte e três mil"),
+            (1_200_000, "um milhão e duzentos mil"),
+            (1_001_000_000, "um bilhão e um milhão"),
+            (5_003_200_000, "cinco bilhões três milhões e duzentos mil"),
+        ] {
+            assert_eq!(number_to_words(value), expected);
+        }
+    }
+
+    #[test]
     fn test_number_to_words_negative() {
         assert_eq!(number_to_words(-1), "menos um");
         assert_eq!(number_to_words(-42), "menos quarenta e dois");
@@ -1011,6 +1028,26 @@ mod tests {
         }
         for value in [-0.006, -0.01] {
             assert_eq!(format_currency(value), Some("-0,01".to_string()), "{value}");
+        }
+    }
+
+    #[test]
+    fn test_convert_real_to_text_keeps_the_cent_of_large_values() {
+        for (value, cents) in [
+            (10_000_000.29, "vinte e nove centavos"),
+            (-10_000_000.29, "vinte e nove centavos"),
+        ] {
+            let text = convert_real_to_text(value);
+            assert!(text.ends_with(cents), "{}", text);
+        }
+        // Above 90 trillion an f64 has no cents.
+        assert_eq!(
+            convert_real_to_text(100_000_000_000_001.0),
+            "cem trilhões e um reais"
+        );
+        for cents in (1_000_000_000_i64..100_000_000_000).step_by(98_765_437) {
+            let value = cents as f64 / 100.0;
+            assert_eq!(convert_real_to_text(value), convert_to_words(value));
         }
     }
 
