@@ -177,6 +177,7 @@ The files below are generated from their official source by `xtask/`, a separate
 | `cest` | `cest.json` | CONFAZ, Convênio ICMS 142/18 | `CV142_18.html` |
 | `cid10` | `cid10.json` | DATASUS, CID-10 V2008 | `CID10CSV.zip` |
 | `ibs_cbs` | `cstIbsCbs.json`, `classTrib.json` | Portal Nacional da NF-e | `diversos.html`, `informes_tecnicos.html`, `classificacao_tributaria.xlsx` |
+| `isbn_ranges` | `isbnRanges.json` | International ISBN Agency, RangeMessage | `export_rangemessage.xml` |
 | `municipality_area_codes` | `municipalityAreaCodes.json` | Anatel, PGCN | `pgcn.zip` |
 | `nbs` | `nbs.json` | MDIC, NBS 2.0 | `NBSa_2-0.csv` |
 | `service_items` | `serviceItems.json` | Sistema Nacional NFS-e, ANEXO B | `documentacao-atual.html`, `anexo_b.xlsx` |
@@ -457,6 +458,7 @@ Os arquivos abaixo são gerados a partir da fonte oficial por `xtask/`, uma crat
 | `cest` | `cest.json` | CONFAZ, Convênio ICMS 142/18 | `CV142_18.html` |
 | `cid10` | `cid10.json` | DATASUS, CID-10 V2008 | `CID10CSV.zip` |
 | `ibs_cbs` | `cstIbsCbs.json`, `classTrib.json` | Portal Nacional da NF-e | `diversos.html`, `informes_tecnicos.html`, `classificacao_tributaria.xlsx` |
+| `isbn_ranges` | `isbnRanges.json` | International ISBN Agency, RangeMessage | `export_rangemessage.xml` |
 | `municipality_area_codes` | `municipalityAreaCodes.json` | Anatel, PGCN | `pgcn.zip` |
 | `nbs` | `nbs.json` | MDIC, NBS 2.0 | `NBSa_2-0.csv` |
 | `service_items` | `serviceItems.json` | Sistema Nacional NFS-e, ANEXO B | `documentacao-atual.html`, `anexo_b.xlsx` |
