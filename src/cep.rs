@@ -1,3 +1,4 @@
+use crate::state::{self, State};
 use rand::Rng;
 use serde::{Deserialize, Serialize};
 use std::error::Error;
@@ -414,6 +415,84 @@ fn normalize_string(s: &str) -> String {
         .replace(" ", "%20")
 }
 
+/// CEP ranges the Correios assign to each state, as `(state, start, end)`.
+///
+/// Source: Correios, "Busca Faixa de CEP"
+/// (<https://buscacepinter.correios.com.br/app/faixa_cep_uf_localidade/index.php>).
+const STATE_RANGES: &[(&str, u32, u32)] = &[
+    ("SP", 1_000_000, 19_999_999),
+    ("RJ", 20_000_000, 28_999_999),
+    ("ES", 29_000_000, 29_999_999),
+    ("MG", 30_000_000, 39_999_999),
+    ("BA", 40_000_000, 48_999_999),
+    ("SE", 49_000_000, 49_999_999),
+    ("PE", 50_000_000, 56_999_999),
+    ("AL", 57_000_000, 57_999_999),
+    ("PB", 58_000_000, 58_999_999),
+    ("RN", 59_000_000, 59_999_999),
+    ("CE", 60_000_000, 63_999_999),
+    ("PI", 64_000_000, 64_999_999),
+    ("MA", 65_000_000, 65_999_999),
+    ("PA", 66_000_000, 68_899_999),
+    ("AP", 68_900_000, 68_999_999),
+    ("AM", 69_000_000, 69_299_999),
+    ("RR", 69_300_000, 69_399_999),
+    ("AM", 69_400_000, 69_899_999),
+    ("AC", 69_900_000, 69_999_999),
+    ("DF", 70_000_000, 72_799_999),
+    ("GO", 72_800_000, 72_999_999),
+    ("DF", 73_000_000, 73_699_999),
+    ("GO", 73_700_000, 76_799_999),
+    ("RO", 76_800_000, 76_999_999),
+    ("TO", 77_000_000, 77_999_999),
+    ("MT", 78_000_000, 78_899_999),
+    ("MS", 79_000_000, 79_999_999),
+    ("PR", 80_000_000, 87_999_999),
+    ("SC", 88_000_000, 89_999_999),
+    ("RS", 90_000_000, 99_999_999),
+];
+
+/// Returns the state that owns the CEP range a CEP falls in. The lookup is
+/// offline.
+///
+/// A range is the block assigned to a state: it does not mean that the CEP is
+/// in use.
+///
+/// # Arguments
+///
+/// * `cep` - The CEP, with or without its mask: unlike [`is_valid`], spaces,
+///   dots, hyphens and slashes are ignored.
+///
+/// # Returns
+///
+/// The state, or `None` when `cep` does not have 8 digits or is outside every
+/// range.
+///
+/// # Examples
+///
+/// ```
+/// use brazilian_utils::cep::get_state;
+///
+/// assert_eq!(get_state("01310-100").unwrap().code, "SP");
+/// assert_eq!(get_state("72800000").unwrap().code, "GO");
+/// assert_eq!(get_state("00000000"), None);
+/// ```
+pub fn get_state(cep: &str) -> Option<State> {
+    let digits: String = cep
+        .chars()
+        .filter(|c| !c.is_whitespace() && !matches!(c, '.' | '-' | '/'))
+        .collect();
+    if !is_valid(&digits) {
+        return None;
+    }
+
+    let number: u32 = digits.parse().ok()?;
+    let (code, _, _) = STATE_RANGES
+        .iter()
+        .find(|(_, start, end)| (*start..=*end).contains(&number))?;
+    state::list().into_iter().find(|s| s.code == *code)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -544,5 +623,70 @@ mod tests {
         // Even if input has symbols, format_cep expects clean input
         // So these should fail format validation
         assert_eq!(format_cep("01310-200"), None); // contains dash
+    }
+
+    #[test]
+    fn test_get_state_contract_cases() {
+        let cases: Vec<(&str, _)> = vec![
+            ("01310-100", Some("SP")),
+            ("72800-000", Some("GO")),
+            ("78900-000", None),
+            ("20040020", Some("RJ")),
+            ("92.500-000", Some("RS")),
+            ("70 040 010", Some("DF")),
+            (" 01310-100 ", Some("SP")),
+            ("69300-000", Some("RR")),
+            ("69050000", Some("AM")),
+            ("69650000", Some("AM")),
+            ("72799999", Some("DF")),
+            ("73350000", Some("DF")),
+            ("72900000", Some("GO")),
+            ("73700000", Some("GO")),
+            ("74000000", Some("GO")),
+            ("10000000", Some("SP")),
+            ("01000000", Some("SP")),
+            ("68899999", Some("PA")),
+            ("68900000", Some("AP")),
+            ("69900000", Some("AC")),
+            ("76800000", Some("RO")),
+            ("78899999", Some("MT")),
+            ("79000000", Some("MS")),
+            ("99999999", Some("RS")),
+            ("00000000", None),
+            ("00999999", None),
+            ("78950000", None),
+            ("78999999", None),
+            ("12345", None),
+            ("013101000", None),
+            ("", None),
+            ("abc01310100", None),
+            ("01310-10a", None),
+            ("CEP 01310-100", None),
+            ("__proto__", None),
+            ("1310100", None),
+        ];
+        for (value, expected) in cases {
+            let result = get_state(value);
+            assert_eq!(
+                result.as_ref().map(|s| s.code.as_str()),
+                expected,
+                "{value:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn test_state_ranges_are_ordered_and_cover_every_state() {
+        for pair in STATE_RANGES.windows(2) {
+            assert!(pair[0].1 <= pair[0].2 && pair[0].2 < pair[1].1, "{pair:?}");
+        }
+        for (code, start, end) in STATE_RANGES {
+            for cep in [start, end] {
+                assert_eq!(get_state(&format!("{cep:08}")).unwrap().code, *code);
+            }
+        }
+        for state in state::list() {
+            assert!(STATE_RANGES.iter().any(|(code, _, _)| *code == state.code));
+        }
     }
 }

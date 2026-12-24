@@ -132,6 +132,65 @@ pub fn list_by_state(state_code: &str) -> Vec<u32> {
     result
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct MunicipalityAreaCodeEntry {
+    area_code: u32,
+    municipality_codes: Vec<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct MunicipalityAreaCodeFile {
+    data: Vec<MunicipalityAreaCodeEntry>,
+}
+
+fn by_municipality_code() -> &'static HashMap<String, u32> {
+    static BY_MUNICIPALITY_CODE: OnceLock<HashMap<String, u32>> = OnceLock::new();
+    BY_MUNICIPALITY_CODE.get_or_init(|| {
+        const JSON_DATA: &str = include_str!("data/municipalityAreaCodes.json");
+        let parsed: MunicipalityAreaCodeFile =
+            serde_json::from_str(JSON_DATA).expect("Failed to parse municipalityAreaCodes.json");
+        parsed
+            .data
+            .into_iter()
+            .flat_map(|e| {
+                let area_code = e.area_code;
+                e.municipality_codes
+                    .into_iter()
+                    .map(move |code| (code, area_code))
+            })
+            .collect()
+    })
+}
+
+/// Returns the DDD (area code) a municipality dials, from its 7-digit IBGE
+/// code.
+///
+/// Data source: Anatel Códigos Nacionais; see
+/// `src/data/municipalityAreaCodes.json` for provenance.
+///
+/// # Arguments
+///
+/// * `code` - The IBGE code, with or without mask symbols.
+///
+/// # Returns
+///
+/// The DDD, or `None` when `code` is not a Brazilian municipality.
+///
+/// # Examples
+///
+/// ```
+/// use brazilian_utils::area_code::get_by_municipality_code;
+///
+/// assert_eq!(get_by_municipality_code("3550308"), Some(11)); // São Paulo
+/// assert_eq!(get_by_municipality_code("4213609"), Some(42)); // Porto União (SC)
+/// assert_eq!(get_by_municipality_code("0000000"), None);
+/// ```
+pub fn get_by_municipality_code(code: &str) -> Option<u32> {
+    let digits: String = code.chars().filter(|c| c.is_ascii_digit()).collect();
+    by_municipality_code().get(&digits).copied()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -171,5 +230,47 @@ mod tests {
         assert_eq!(list_by_state("SC"), vec![42, 47, 48, 49]);
         assert_eq!(list_by_state("XX"), Vec::<u32>::new());
         assert_eq!(list_by_state(""), Vec::<u32>::new());
+    }
+
+    #[test]
+    fn test_get_by_municipality_code_contract_cases() {
+        let cases: Vec<(&str, _)> = vec![
+            ("3550308", Some(11)),
+            ("4122305", Some(47)),
+            ("3509502", Some(19)),
+            ("3304557", Some(21)),
+            ("1200401", Some(68)),
+            ("2605459", Some(81)),
+            ("3518800", Some(11)),
+            (" 355-030-8 ", Some(11)),
+            ("3550308 SP", Some(11)),
+            ("5300108", Some(61)),
+            ("5212501", Some(61)),
+            ("5222203", Some(61)),
+            ("4213609", Some(42)),
+            ("4102604", Some(49)),
+            ("0000000", None),
+            ("355030", None),
+            ("35503080", None),
+            ("", None),
+            ("SP", None),
+        ];
+        for (value, expected) in cases {
+            assert_eq!(get_by_municipality_code(value), expected, "{value:?}");
+        }
+    }
+
+    #[test]
+    fn test_every_municipality_has_an_area_code() {
+        for m in crate::municipality::list(None) {
+            let area_code = get_by_municipality_code(&m.code).unwrap();
+            assert!(
+                get_info(area_code)
+                    .unwrap()
+                    .state_codes
+                    .contains(&m.state_code),
+                "{m:?}"
+            );
+        }
     }
 }

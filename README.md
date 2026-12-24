@@ -144,10 +144,13 @@ assert!(cep::is_valid("01310200"));
 let formatado = cep::format_cep("01310200");
 assert_eq!(formatado, Some("01310-200".to_string()));
 
+// Estado dono da faixa do CEP (sem acesso à internet)
+assert_eq!(cep::get_state("01310-200").unwrap().code, "SP");
+
 // Buscar endereço pelo CEP (requer internet)
-if let Some(endereco) = cep::get_address_from_cep("01310200") {
-    println!("Rua: {}", endereco.street);
-    println!("Cidade: {}", endereco.city);
+if let Ok(Some(endereco)) = cep::get_address_from_cep("01310200", None) {
+    println!("Rua: {}", endereco.logradouro);
+    println!("Cidade: {}", endereco.localidade);
 }
 ```
 
@@ -281,6 +284,9 @@ assert_eq!(df.state_codes, vec!["DF".to_string(), "GO".to_string()]);
 
 // Listar os DDDs de um estado
 assert_eq!(area_code::list_by_state("AC"), vec![68]);
+
+// DDD de um município, pelo código IBGE
+assert_eq!(area_code::get_by_municipality_code("3550308"), Some(11));
 ```
 
 #### Município
@@ -296,6 +302,15 @@ assert_eq!(sp.state_code, "SP");
 // Listar municípios de um estado
 let df = municipality::list(Some("DF"));
 assert_eq!(df.len(), 1);
+
+// Código IBGE pelo nome e estado
+assert_eq!(
+    municipality::get_code_by_name("sao paulo", "SP"),
+    Some("3550308".to_string())
+);
+
+// Listar municípios de um DDD
+assert_eq!(municipality::list_by_area_code("61")[0].name, "Brasília");
 ```
 
 #### Estado (UF)
@@ -308,6 +323,11 @@ assert_eq!(state::get_name_by_code("sp"), Some("São Paulo".to_string()));
 
 // Fuso horário
 assert_eq!(state::get_timezone("AM"), Some("America/Manaus".to_string()));
+
+// Capital e estados de uma região
+assert_eq!(state::get_capital("TO").unwrap().name, "Palmas");
+assert_eq!(state::list_by_region("S").len(), 3);
+assert_eq!(state::get_regions().len(), 5);
 ```
 
 #### Título de Eleitor
@@ -784,10 +804,13 @@ assert!(cep::is_valid("01310200"));
 let formatted = cep::format_cep("01310200");
 assert_eq!(formatted, Some("01310-200".to_string()));
 
+// State that owns the CEP range (offline)
+assert_eq!(cep::get_state("01310-200").unwrap().code, "SP");
+
 // Get address from CEP (requires internet)
-if let Some(address) = cep::get_address_from_cep("01310200") {
-    println!("Street: {}", address.street);
-    println!("City: {}", address.city);
+if let Ok(Some(address)) = cep::get_address_from_cep("01310200", None) {
+    println!("Street: {}", address.logradouro);
+    println!("City: {}", address.localidade);
 }
 ```
 
@@ -921,6 +944,9 @@ assert_eq!(df.state_codes, vec!["DF".to_string(), "GO".to_string()]);
 
 // List the DDDs of a state
 assert_eq!(area_code::list_by_state("AC"), vec![68]);
+
+// DDD of a municipality, by IBGE code
+assert_eq!(area_code::get_by_municipality_code("3550308"), Some(11));
 ```
 
 #### Municipality
@@ -936,6 +962,15 @@ assert_eq!(sp.state_code, "SP");
 // List the municipalities of a state
 let df = municipality::list(Some("DF"));
 assert_eq!(df.len(), 1);
+
+// IBGE code from the name and the state
+assert_eq!(
+    municipality::get_code_by_name("sao paulo", "SP"),
+    Some("3550308".to_string())
+);
+
+// List the municipalities of a DDD
+assert_eq!(municipality::list_by_area_code("61")[0].name, "Brasília");
 ```
 
 #### State (UF)
@@ -948,6 +983,11 @@ assert_eq!(state::get_name_by_code("sp"), Some("São Paulo".to_string()));
 
 // Timezone
 assert_eq!(state::get_timezone("AM"), Some("America/Manaus".to_string()));
+
+// Capital and states of a region
+assert_eq!(state::get_capital("TO").unwrap().name, "Palmas");
+assert_eq!(state::list_by_region("S").len(), 3);
+assert_eq!(state::get_regions().len(), 5);
 ```
 
 #### Voter ID (Título de Eleitor)

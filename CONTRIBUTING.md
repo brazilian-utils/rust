@@ -69,6 +69,7 @@ All Pull Requests automatically run through our CI pipeline which includes:
 - **Testing**: Tests on Ubuntu, Windows, and macOS with stable and beta Rust
 - **Formatting**: Ensures code follows Rust formatting standards
 - **Linting**: Runs clippy to catch common mistakes and non-idiomatic code
+- **Data generators**: Checks and tests `xtask/`, without downloading anything
 - **Coverage**: Generates code coverage reports
 
 Your PR must pass all CI checks before it can be merged.
@@ -166,6 +167,32 @@ When adding a new Brazilian document or utility:
 6. Create a demo example in `examples/` directory
 7. Update README.md with the new module information
 8. Add integration tests in `src/lib.rs`
+
+## Data Tables
+
+The files below are generated from their official source by `xtask/`, a separate crate that is not published. Do not edit them by hand:
+
+| Table | File in `src/data` | Source | File `--from` reads |
+|---|---|---|---|
+| `municipality_area_codes` | `municipalityAreaCodes.json` | Anatel, PGCN | `pgcn.zip` |
+
+```bash
+# Every table
+cargo run --manifest-path xtask/Cargo.toml -- all
+
+# One table
+cargo run --manifest-path xtask/Cargo.toml -- municipality_area_codes
+
+# From files that are already in a folder
+cargo run --manifest-path xtask/Cargo.toml -- --from ~/Downloads municipality_area_codes
+```
+
+- A generator fails, without writing anything, when the source is unavailable, has another layout or has too few entries.
+- A table that did not change keeps its file as it is, `fetchedAt` included.
+
+The other files of `src/data` do not have a generator yet; each one cites its source.
+
+When adding a table, add its generator to `xtask/src/`, with tests that do not need the network, and list it here.
 
 ## Module Structure Template
 
@@ -316,6 +343,7 @@ Todos os Pull Requests passam automaticamente pelo nosso pipeline de CI que incl
 - **Testes**: Testes no Ubuntu, Windows e macOS com Rust stable e beta
 - **Formatação**: Garante que o código segue os padrões de formatação do Rust
 - **Linting**: Executa clippy para detectar erros comuns e código não idiomático
+- **Geradores de dados**: Verifica e testa `xtask/`, sem baixar nada
 - **Cobertura**: Gera relatórios de cobertura de código
 
 Seu PR deve passar em todas as verificações do CI antes de poder ser mesclado.
@@ -413,6 +441,32 @@ Ao adicionar um novo documento brasileiro ou utilitário:
 6. Crie um exemplo de demonstração no diretório `examples/`
 7. Atualize o README.md com as informações do novo módulo
 8. Adicione testes de integração em `src/lib.rs`
+
+## Tabelas de Dados
+
+Os arquivos abaixo são gerados a partir da fonte oficial por `xtask/`, uma crate separada que não é publicada. Não os edite à mão:
+
+| Tabela | Arquivo em `src/data` | Fonte | Arquivo que `--from` lê |
+|---|---|---|---|
+| `municipality_area_codes` | `municipalityAreaCodes.json` | Anatel, PGCN | `pgcn.zip` |
+
+```bash
+# Todas as tabelas
+cargo run --manifest-path xtask/Cargo.toml -- all
+
+# Uma tabela
+cargo run --manifest-path xtask/Cargo.toml -- municipality_area_codes
+
+# A partir de arquivos que já estão em uma pasta
+cargo run --manifest-path xtask/Cargo.toml -- --from ~/Downloads municipality_area_codes
+```
+
+- O gerador falha, sem escrever nada, quando a fonte está fora do ar, mudou de formato ou tem poucas entradas.
+- Uma tabela que não mudou mantém o arquivo como está, inclusive o `fetchedAt`.
+
+Os outros arquivos de `src/data` ainda não têm gerador; cada um cita sua fonte.
+
+Ao adicionar uma tabela, adicione o gerador em `xtask/src/`, com testes que não precisem de rede, e inclua-a aqui.
 
 ## Template de Estrutura de Módulo
 
