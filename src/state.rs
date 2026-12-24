@@ -175,10 +175,7 @@ mod tests {
             get_code_by_name("Rio Grande do Norte"),
             Some("RN".to_string())
         );
-        assert_eq!(
-            get_code_by_name("Distrito Federal"),
-            Some("DF".to_string())
-        );
+        assert_eq!(get_code_by_name("Distrito Federal"), Some("DF".to_string()));
         assert_eq!(get_code_by_name("Neverland"), None);
         assert_eq!(get_code_by_name(""), None);
     }
@@ -187,7 +184,10 @@ mod tests {
     fn test_get_name_by_code() {
         assert_eq!(get_name_by_code("SP"), Some("São Paulo".to_string()));
         assert_eq!(get_name_by_code("sp"), Some("São Paulo".to_string()));
-        assert_eq!(get_name_by_code("  RJ  "), Some("Rio de Janeiro".to_string()));
+        assert_eq!(
+            get_name_by_code("  RJ  "),
+            Some("Rio de Janeiro".to_string())
+        );
         assert_eq!(get_name_by_code("DF"), Some("Distrito Federal".to_string()));
         assert_eq!(get_name_by_code("ZZ"), None);
         assert_eq!(get_name_by_code(""), None);
@@ -200,7 +200,10 @@ mod tests {
         assert_eq!(get_timezone("AC"), Some("America/Rio_Branco".to_string()));
         assert_eq!(get_timezone("BA"), Some("America/Bahia".to_string()));
         assert_eq!(get_timezone("sp"), Some("America/Sao_Paulo".to_string()));
-        assert_eq!(get_timezone("  SP  "), Some("America/Sao_Paulo".to_string()));
+        assert_eq!(
+            get_timezone("  SP  "),
+            Some("America/Sao_Paulo".to_string())
+        );
         assert_eq!(get_timezone("ZZ"), None);
         assert_eq!(get_timezone(""), None);
     }

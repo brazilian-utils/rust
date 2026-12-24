@@ -48,7 +48,10 @@ pub struct CapitalizeOptions {
 }
 
 fn is_roman_numeral(word: &str) -> bool {
-    !word.is_empty() && word.chars().all(|c| matches!(c, 'i' | 'v' | 'x' | 'l' | 'c' | 'd' | 'm'))
+    !word.is_empty()
+        && word
+            .chars()
+            .all(|c| matches!(c, 'i' | 'v' | 'x' | 'l' | 'c' | 'd' | 'm'))
 }
 
 enum Segment {
@@ -177,7 +180,9 @@ pub fn capitalize(value: &str, options: Option<CapitalizeOptions>) -> String {
                 let is_first = i == first_word_idx;
                 let is_last = i == last_word_idx;
 
-                if uppercase_words.iter().any(|u| u.eq_ignore_ascii_case(&lower))
+                if uppercase_words
+                    .iter()
+                    .any(|u| u.eq_ignore_ascii_case(&lower))
                     || is_roman_numeral(&lower)
                 {
                     result.push_str(&lower.to_uppercase());

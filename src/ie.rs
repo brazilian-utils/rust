@@ -89,7 +89,10 @@ pub fn is_valid(value: &str, state: &str) -> bool {
     // Special case: São Paulo's produtor rural inscriptions start with a
     // non-digit `P`, so they must be checked before the all-digit rule.
     if uf == "SP" {
-        if let Some(rest) = cleaned.strip_prefix('P').or_else(|| cleaned.strip_prefix('p')) {
+        if let Some(rest) = cleaned
+            .strip_prefix('P')
+            .or_else(|| cleaned.strip_prefix('p'))
+        {
             let _ = rest;
             return cleaned.len() == 13;
         }

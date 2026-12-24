@@ -7,38 +7,38 @@ pub mod cbo;
 pub mod cei;
 pub mod cep;
 pub mod certidao;
+pub mod cfop;
 pub mod cnae;
 pub mod cnh;
-pub mod cfop;
 pub mod cno;
+pub mod cnpj;
 pub mod cns;
+pub mod cpf;
+pub mod credit_card;
 pub mod csosn;
 pub mod cst;
-pub mod municipality;
-pub mod ncm;
-pub mod state;
-pub mod text;
-pub mod credit_card;
-pub mod iban;
-pub mod passport;
-pub mod registro_profissional;
-pub mod vin;
-pub mod cnpj;
-pub mod cpf;
 pub mod currency;
 pub mod date_utils;
 pub mod email;
+pub mod iban;
 pub mod ie;
 pub mod legal_nature;
 pub mod legal_process;
 pub mod license_plate;
+pub mod municipality;
+pub mod ncm;
 pub mod nfe_key;
 pub mod number;
+pub mod passport;
 pub mod phone;
+pub mod pis;
 pub mod pix_key;
 pub mod pix_payload;
-pub mod pis;
+pub mod registro_profissional;
 pub mod renavam;
+pub mod state;
+pub mod text;
+pub mod vin;
 pub mod voter_id;
 
 #[cfg(test)]
@@ -48,13 +48,21 @@ mod tests {
     #[test]
     fn test_boleto_module_accessible() {
         // Test that Boleto module functions are accessible
-        assert!(boleto::is_valid("00190000090114971860168524522114675860000102656"));
-        assert!(boleto::is_valid("0019000009 01149.718601 68524.522114 6 75860000102656"));
-        assert!(!boleto::is_valid("00190000020114971860168524522114675860000102656"));
+        assert!(boleto::is_valid(
+            "00190000090114971860168524522114675860000102656"
+        ));
+        assert!(boleto::is_valid(
+            "0019000009 01149.718601 68524.522114 6 75860000102656"
+        ));
+        assert!(!boleto::is_valid(
+            "00190000020114971860168524522114675860000102656"
+        ));
         assert!(!boleto::is_valid(""));
-        
+
         // Test validate alias
-        assert!(boleto::validate("00190000090114971860168524522114675860000102656"));
+        assert!(boleto::validate(
+            "00190000090114971860168524522114675860000102656"
+        ));
         assert!(!boleto::validate("000111"));
     }
 

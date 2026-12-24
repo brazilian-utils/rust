@@ -102,15 +102,30 @@ mod tests {
     #[test]
     fn test_convert_to_words_feminine() {
         assert_eq!(
-            convert_to_words(1.0, Some(ConvertNumberToWordsOptions { feminine: Some(true) })),
+            convert_to_words(
+                1.0,
+                Some(ConvertNumberToWordsOptions {
+                    feminine: Some(true)
+                })
+            ),
             "uma"
         );
         assert_eq!(
-            convert_to_words(2.0, Some(ConvertNumberToWordsOptions { feminine: Some(true) })),
+            convert_to_words(
+                2.0,
+                Some(ConvertNumberToWordsOptions {
+                    feminine: Some(true)
+                })
+            ),
             "duas"
         );
         assert_eq!(
-            convert_to_words(200.0, Some(ConvertNumberToWordsOptions { feminine: Some(true) })),
+            convert_to_words(
+                200.0,
+                Some(ConvertNumberToWordsOptions {
+                    feminine: Some(true)
+                })
+            ),
             "duzentas"
         );
     }

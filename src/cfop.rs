@@ -22,8 +22,7 @@ fn table() -> &'static HashMap<String, String> {
     static TABLE: OnceLock<HashMap<String, String>> = OnceLock::new();
     TABLE.get_or_init(|| {
         const JSON_DATA: &str = include_str!("data/cfop.json");
-        let parsed: CfopData =
-            serde_json::from_str(JSON_DATA).expect("Failed to parse cfop.json");
+        let parsed: CfopData = serde_json::from_str(JSON_DATA).expect("Failed to parse cfop.json");
         parsed
             .data
             .into_iter()

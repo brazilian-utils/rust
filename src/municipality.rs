@@ -42,7 +42,13 @@ fn entries() -> &'static Vec<Municipality> {
 
 fn by_code() -> &'static HashMap<String, Municipality> {
     static BY_CODE: OnceLock<HashMap<String, Municipality>> = OnceLock::new();
-    BY_CODE.get_or_init(|| entries().iter().cloned().map(|m| (m.code.clone(), m)).collect())
+    BY_CODE.get_or_init(|| {
+        entries()
+            .iter()
+            .cloned()
+            .map(|m| (m.code.clone(), m))
+            .collect()
+    })
 }
 
 /// Looks a municipality up by its 7-digit IBGE code.

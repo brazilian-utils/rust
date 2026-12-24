@@ -31,12 +31,24 @@ fn entries() -> &'static Vec<Bank> {
 
 fn by_code() -> &'static HashMap<String, Bank> {
     static BY_CODE: OnceLock<HashMap<String, Bank>> = OnceLock::new();
-    BY_CODE.get_or_init(|| entries().iter().cloned().map(|b| (b.code.clone(), b)).collect())
+    BY_CODE.get_or_init(|| {
+        entries()
+            .iter()
+            .cloned()
+            .map(|b| (b.code.clone(), b))
+            .collect()
+    })
 }
 
 fn by_ispb() -> &'static HashMap<String, Bank> {
     static BY_ISPB: OnceLock<HashMap<String, Bank>> = OnceLock::new();
-    BY_ISPB.get_or_init(|| entries().iter().cloned().map(|b| (b.ispb.clone(), b)).collect())
+    BY_ISPB.get_or_init(|| {
+        entries()
+            .iter()
+            .cloned()
+            .map(|b| (b.ispb.clone(), b))
+            .collect()
+    })
 }
 
 /// Looks a bank up by its 3-digit COMPE code in the Banco Central do Brasil

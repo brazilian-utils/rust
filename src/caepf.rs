@@ -99,7 +99,10 @@ pub fn is_valid(value: &str) -> bool {
     }
 
     let cpf_base = &cleaned[0..9];
-    if cpf_base.chars().all(|c| c == cpf_base.chars().next().unwrap()) {
+    if cpf_base
+        .chars()
+        .all(|c| c == cpf_base.chars().next().unwrap())
+    {
         return false;
     }
 

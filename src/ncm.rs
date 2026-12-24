@@ -23,7 +23,11 @@ fn table() -> &'static HashMap<String, String> {
     TABLE.get_or_init(|| {
         const JSON_DATA: &str = include_str!("data/ncm.json");
         let parsed: NcmFile = serde_json::from_str(JSON_DATA).expect("Failed to parse ncm.json");
-        parsed.data.into_iter().map(|e| (e.code, e.description)).collect()
+        parsed
+            .data
+            .into_iter()
+            .map(|e| (e.code, e.description))
+            .collect()
     })
 }
 
@@ -118,7 +122,11 @@ pub fn format(value: &str) -> String {
 /// assert_eq!(parse("8471.30.12"), "84713012");
 /// ```
 pub fn parse(value: &str) -> String {
-    value.chars().filter(|c| c.is_ascii_digit()).take(8).collect()
+    value
+        .chars()
+        .filter(|c| c.is_ascii_digit())
+        .take(8)
+        .collect()
 }
 
 /// Checks whether an NCM code exists in the current table published by

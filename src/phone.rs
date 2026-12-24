@@ -310,7 +310,10 @@ pub fn is_valid_landline(phone_number: &str) -> bool {
 /// assert!(!is_valid_service("911"));
 /// ```
 pub fn is_valid_service(phone_number: &str) -> bool {
-    let digits: String = phone_number.chars().filter(|c| c.is_ascii_digit()).collect();
+    let digits: String = phone_number
+        .chars()
+        .filter(|c| c.is_ascii_digit())
+        .collect();
 
     const CNG_PREFIXES: &[&str] = &["0300", "0303", "0500", "0800", "0900"];
     if digits.len() == 11 && CNG_PREFIXES.contains(&&digits[0..4]) {
@@ -363,7 +366,11 @@ pub fn is_valid_service(phone_number: &str) -> bool {
 /// ```
 pub fn format_phone(phone: &str) -> String {
     let cleaned = remove_symbols(phone);
-    let truncated: String = cleaned.chars().filter(|c| c.is_ascii_digit()).take(9).collect();
+    let truncated: String = cleaned
+        .chars()
+        .filter(|c| c.is_ascii_digit())
+        .take(9)
+        .collect();
     let len = truncated.len();
 
     if len == 0 {

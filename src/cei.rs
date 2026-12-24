@@ -108,7 +108,10 @@ pub fn is_valid(value: &str) -> bool {
         return false;
     }
 
-    if cleaned.chars().all(|c| c == cleaned.chars().next().unwrap()) {
+    if cleaned
+        .chars()
+        .all(|c| c == cleaned.chars().next().unwrap())
+    {
         return false;
     }
 

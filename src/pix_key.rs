@@ -66,7 +66,9 @@ pub fn get_info(value: &str) -> Option<PixKeyInfo> {
 
     if !looks_like_phone_format {
         let digits: String = trimmed.chars().filter(|c| c.is_ascii_digit()).collect();
-        if digits.len() == 11 && digits.chars().all(|c| c.is_ascii_digit()) && cpf::is_valid(&digits)
+        if digits.len() == 11
+            && digits.chars().all(|c| c.is_ascii_digit())
+            && cpf::is_valid(&digits)
         {
             return Some(PixKeyInfo {
                 key_type: "cpf".to_string(),
@@ -208,7 +210,9 @@ mod tests {
         assert!(is_valid("123.456.789-09", Some(opts.clone())));
         assert!(!is_valid("+5561912345678", Some(opts)));
 
-        let none_allowed = IsValidPixKeyOptions { types: Some(vec![]) };
+        let none_allowed = IsValidPixKeyOptions {
+            types: Some(vec![]),
+        };
         assert!(!is_valid("123.456.789-09", Some(none_allowed)));
     }
 }
