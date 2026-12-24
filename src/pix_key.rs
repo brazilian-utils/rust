@@ -1,7 +1,9 @@
 /// Pix key (chave Pix) utilities: identifies and validates a Pix key
 /// against the DICT (Diretório de Identificadores de Contas Transacionais)
 /// key formats — CPF, CNPJ, email, mobile phone or a random EVP key.
-use crate::{cnpj, cpf, email, phone};
+use crate::{cnpj, cpf, mask, phone};
+use regex::Regex;
+use std::sync::OnceLock;
 
 /// Identified Pix key, as returned by [`get_info`].
 #[derive(Debug, Clone, PartialEq)]
@@ -40,8 +42,9 @@ fn is_uuid_like(value: &str) -> bool {
 /// Pix key.
 ///
 /// An 11-digit value valid as both CPF and mobile phone is a CPF, unless
-/// written as a phone (`+55` prefix or DDD in parentheses). Landlines are
-/// not Pix keys; an email longer than 77 characters is rejected.
+/// written as a phone (`+55` prefix or DDD in parentheses). The CNPJ may be
+/// alphanumeric. Landlines are not Pix keys. An email follows the syntax of the
+/// DICT, with at most 77 characters.
 ///
 /// # Examples
 ///
@@ -57,58 +60,48 @@ fn is_uuid_like(value: &str) -> bool {
 /// assert_eq!(info.value, "+5561912345678");
 /// ```
 pub fn get_info(value: &str) -> Option<PixKeyInfo> {
-    let trimmed = value.trim();
-    if trimmed.is_empty() {
-        return None;
-    }
-
-    let looks_like_phone_format = trimmed.contains('+') || trimmed.contains('(');
-
-    if !looks_like_phone_format {
-        let digits: String = trimmed.chars().filter(|c| c.is_ascii_digit()).collect();
-        if digits.len() == 11
-            && digits.chars().all(|c| c.is_ascii_digit())
-            && cpf::is_valid(&digits)
-        {
-            return Some(PixKeyInfo {
-                key_type: "cpf".to_string(),
-                value: digits,
-            });
+    let trimmed = value.trim_matches(mask::is_space);
+    let (key_type, value) = if is_uuid_like(trimmed) {
+        ("evp", trimmed.to_lowercase())
+    } else if trimmed.contains('@') {
+        let email = trimmed.to_lowercase();
+        if email.len() > 77 || !email_regex().is_match(&email) {
+            return None;
         }
-    }
+        ("email", email)
+    } else if cnpj::is_valid(trimmed, Some(2)) {
+        ("cnpj", cnpj::parse_with_version(trimmed, Some(2)))
+    } else if cpf::is_valid(trimmed) {
+        ("cpf", cpf::parse(trimmed))
+    } else if is_phone_like(trimmed) && phone::is_valid_mobile(trimmed, None) {
+        ("phone", format!("+55{}", phone::parse(trimmed)))
+    } else {
+        return None;
+    };
 
-    let digits14: String = trimmed.chars().filter(|c| c.is_ascii_digit()).collect();
-    if digits14.len() == 14 && cnpj::is_valid(&digits14, None) {
-        return Some(PixKeyInfo {
-            key_type: "cnpj".to_string(),
-            value: digits14,
-        });
-    }
+    Some(PixKeyInfo {
+        key_type: key_type.to_string(),
+        value,
+    })
+}
 
-    if trimmed.contains('@') && trimmed.chars().count() <= 77 && email::is_valid(trimmed) {
-        return Some(PixKeyInfo {
-            key_type: "email".to_string(),
-            value: trimmed.to_lowercase(),
-        });
-    }
+/// The email syntax of the DICT, wider than the one of [`crate::email`]: it takes
+/// any ASCII symbol in the local part and a domain without a dot.
+fn email_regex() -> &'static Regex {
+    static EMAIL_REGEX: OnceLock<Regex> = OnceLock::new();
+    EMAIL_REGEX.get_or_init(|| {
+        Regex::new(concat!(
+            r"^[a-z0-9.!#$'*+/=?^_`{|}~-]+@[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?",
+            r"(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$",
+        ))
+        .expect("Invalid Pix email regex")
+    })
+}
 
-    let phone_digits = phone::parse(trimmed);
-    let has_letters = trimmed.chars().any(|c| c.is_ascii_alphabetic());
-    if !has_letters && phone::is_valid_mobile(&phone_digits, None) {
-        return Some(PixKeyInfo {
-            key_type: "phone".to_string(),
-            value: format!("+55{}", phone_digits),
-        });
-    }
-
-    if is_uuid_like(trimmed) {
-        return Some(PixKeyInfo {
-            key_type: "evp".to_string(),
-            value: trimmed.to_lowercase(),
-        });
-    }
-
-    None
+fn is_phone_like(value: &str) -> bool {
+    value
+        .chars()
+        .all(|c| c.is_ascii_digit() || matches!(c, ' ' | '(' | ')' | '+' | '.' | '-'))
 }
 
 /// Options for [`is_valid`].
@@ -129,7 +122,7 @@ pub struct IsValidPixKeyOptions {
 /// use brazilian_utils::pix_key::is_valid;
 ///
 /// assert!(is_valid("123.456.789-09", None));
-/// assert!(!is_valid("fulano@example", None)); // no TLD
+/// assert!(!is_valid("fulano@", None));
 /// assert!(!is_valid("1130000000", None)); // landline, not a Pix key
 /// ```
 pub fn is_valid(value: &str, options: Option<IsValidPixKeyOptions>) -> bool {
@@ -197,7 +190,7 @@ mod tests {
         assert!(is_valid("+5561912345678", None));
         assert!(is_valid("71c7d9be-4b85-4e43-9f1c-1f3b8b4e9a2d", None));
         assert!(!is_valid("11257245286", None));
-        assert!(!is_valid("fulano@example", None));
+        assert!(is_valid("fulano@example", None)); // the DICT takes it
         assert!(!is_valid("1130000000", None));
         assert!(!is_valid("", None));
     }
@@ -214,5 +207,18 @@ mod tests {
             types: Some(vec![]),
         };
         assert!(!is_valid("123.456.789-09", Some(none_allowed)));
+    }
+
+    #[test]
+    fn test_get_info_order_and_forms() {
+        let get = |value: &str| get_info(value).map(|info| (info.key_type, info.value));
+        let key = |key_type: &str, value: &str| Some((key_type.to_string(), value.to_string()));
+        assert_eq!(get(" A!b@C "), key("email", "a!b@c"));
+        assert_eq!(get("a b@c.com"), None);
+        assert_eq!(get("12.ABC.345/01de-35"), key("cnpj", "12ABC34501DE35"));
+        assert_eq!(get("(11) 98888-7777"), key("phone", "+5511988887777"));
+        assert_eq!(get("11/98888/7777"), None);
+        assert_eq!(get("tel 11988887777"), None);
+        assert_eq!(get("1130000000"), None);
     }
 }

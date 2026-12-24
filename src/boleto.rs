@@ -6,8 +6,6 @@
 
 use crate::mask;
 use chrono::{Duration, Local, NaiveDate};
-use regex::Regex;
-use std::sync::OnceLock;
 
 /// Length of a valid boleto digitable line (47 digits)
 const DIGITABLE_LINE_LENGTH: usize = 47;
@@ -60,19 +58,6 @@ fn only_numbers(input: &str) -> String {
 /// The reversed string
 fn reverse(input: &str) -> String {
     input.chars().rev().collect()
-}
-
-/// Validates if the length is correct
-///
-/// # Arguments
-///
-/// * `digitable_line` - The digitable line with only numbers
-///
-/// # Returns
-///
-/// `true` if length is 47, `false` otherwise
-fn is_valid_length(digitable_line: &str) -> bool {
-    digitable_line.len() == DIGITABLE_LINE_LENGTH
 }
 
 /// Calculate mod 10 check digit for a given partial string
@@ -197,57 +182,7 @@ fn get_mod11(value: &str) -> u32 {
     }
 }
 
-/// Validates the mod 11 check digit
-///
-/// # Arguments
-///
-/// * `digitable_line` - The complete digitable line (47 digits)
-///
-/// # Returns
-///
-/// `true` if the mod 11 check digit is valid, `false` otherwise
-fn validate_mod11_check_digit(digitable_line: &str) -> bool {
-    let parsed = parse_digitable_line(digitable_line);
-
-    // Concatenate everything except the check digit at position 4
-    let value_without_check_digit = format!(
-        "{}{}",
-        &parsed[0..CHECK_DIGIT_MOD11_POSITION],
-        &parsed[CHECK_DIGIT_MOD11_POSITION + 1..]
-    );
-
-    let mod11 = get_mod11(&value_without_check_digit);
-    let check_digit_char = parsed.chars().nth(CHECK_DIGIT_MOD11_POSITION).unwrap();
-    let check_digit = check_digit_char.to_digit(10).unwrap_or(0);
-
-    check_digit == mod11
-}
-
 use rand::Rng;
-
-/// Applies a grouped mask to a digit string, as far as the digits go.
-fn apply_grouped_mask(digits: &str, group_sizes: &[usize], separators: &[&str]) -> String {
-    let mut result = String::new();
-    let mut pos = 0;
-
-    for (i, &size) in group_sizes.iter().enumerate() {
-        if pos >= digits.len() {
-            break;
-        }
-        let end = (pos + size).min(digits.len());
-        result.push_str(&digits[pos..end]);
-        pos = end;
-
-        if pos >= digits.len() {
-            break;
-        }
-        if i < separators.len() {
-            result.push_str(separators[i]);
-        }
-    }
-
-    result
-}
 
 /// Removes boleto formatting and keeps only digits, capped to 47 digits (48
 /// for a boleto de arrecadação, recognized by a leading `8`).
@@ -288,21 +223,7 @@ pub fn parse(value: &str) -> String {
 /// assert_eq!(format(""), "");
 /// ```
 pub fn format(value: &str) -> String {
-    let digits: String = value.chars().filter(|c| c.is_ascii_digit()).collect();
-
-    if digits.starts_with('8') && digits.len() > 44 {
-        apply_grouped_mask(
-            &digits,
-            &[11, 1, 11, 1, 11, 1, 11, 1],
-            &["-", " ", "-", " ", "-", " ", "-"],
-        )
-    } else {
-        apply_grouped_mask(
-            &digits,
-            &[5, 5, 5, 6, 5, 6, 1, 14],
-            &[".", " ", ".", " ", ".", " ", " "],
-        )
-    }
+    format_with_options(value, None)
 }
 
 /// Options of [`format_with_options`].
@@ -454,21 +375,12 @@ fn generate_arrecadacao() -> String {
 // PUBLIC API
 // ==========
 
-/// Validates if a given boleto digitable line is valid
+/// Validates a boleto: the 47-digit linha digitável or the 44-digit barcode of a
+/// boleto bancário, or the 48 or 44 digits of a boleto de arrecadação.
 ///
-/// A boleto digitable line is a 47-digit numeric identifier used in Brazilian
-/// bank slips (boletos). This function validates:
-/// - The length (must be 47 digits after removing non-numeric characters)
-/// - Three mod 10 check digits for different sections
-/// - One mod 11 check digit for the entire barcode
-///
-/// # Arguments
-///
-/// * `digitable_line` - The digitable line to validate (can contain spaces or dots)
-///
-/// # Returns
-///
-/// `true` if the digitable line is valid, `false` otherwise
+/// A boleto bancário must be in reais (currency code 9), except the ones that
+/// only carry the ISPB of the bank. White space, `.`, `-` and `/` are accepted
+/// between the digits.
 ///
 /// # Examples
 ///
@@ -480,18 +392,8 @@ fn generate_arrecadacao() -> String {
 /// assert!(!is_valid("00190000020114971860168524522114675860000102656"));
 /// assert!(!is_valid(""));
 /// ```
-pub fn is_valid(digitable_line: &str) -> bool {
-    let digitable_line_numbers = only_numbers(digitable_line);
-
-    if !is_valid_length(&digitable_line_numbers) {
-        return false;
-    }
-
-    if !validate_digitable_line_partials(&digitable_line_numbers) {
-        return false;
-    }
-
-    validate_mod11_check_digit(&digitable_line_numbers)
+pub fn is_valid(value: &str) -> bool {
+    get_info(value, None).is_some()
 }
 
 /// Alias for `is_valid` function for consistency with other modules
@@ -678,14 +580,7 @@ fn get_expiration_date(factor: i64, reference_date: NaiveDate) -> Option<NaiveDa
 /// assert_eq!(get_info("123", None), None);
 /// ```
 pub fn get_info(value: &str, reference_date: Option<NaiveDate>) -> Option<BoletoInfo> {
-    static FORMAT: OnceLock<Regex> = OnceLock::new();
-    let format = FORMAT
-        .get_or_init(|| Regex::new(r"^[0-9]+(?:[\s.\-/]+[0-9]+)*$").expect("Invalid boleto regex"));
-    if !format.is_match(value.trim()) {
-        return None;
-    }
-
-    let digits = only_numbers(value);
+    let digits = mask::separated_digits(value)?;
     if digits.starts_with('8') && digits.len() != DIGITABLE_LINE_LENGTH {
         return get_arrecadacao_info(&digits);
     }
@@ -751,18 +646,6 @@ mod tests {
     }
 
     #[test]
-    fn test_is_valid_length() {
-        assert!(is_valid_length(
-            "00190000090114971860168524522114675860000102656"
-        ));
-        assert!(!is_valid_length(""));
-        assert!(!is_valid_length("000111"));
-        assert!(!is_valid_length(
-            "0019000009011497186016852452211467586000010265600"
-        ));
-    }
-
-    #[test]
     fn test_get_mod10() {
         // Test cases derived from the validation algorithm
         // For "001900000", the expected mod 10 at position 9 should be 9
@@ -789,20 +672,6 @@ mod tests {
         // Expected: positions [0..4] + [32..47] + [4..9] + [10..20] + [21..31]
         // = "0019" + "675860000102656" + "00000" + "01149718601" + "68524522114"
         assert_eq!(parsed.len(), 44);
-    }
-
-    #[test]
-    fn test_validate_mod11_check_digit() {
-        // Valid boleto - should pass mod11 check
-        assert!(validate_mod11_check_digit(
-            "00190000090114971860168524522114675860000102656"
-        ));
-
-        // This boleto passes mod10 checks but fails mod11
-        // (position 33 changed from 6 to 9, which is in the barcode check digit area)
-        assert!(!validate_mod11_check_digit(
-            "00190000090114971860168524522114975860000102656"
-        ));
     }
 
     #[test]
@@ -1077,5 +946,41 @@ mod tests {
             let info = get_info(&boleto, None).expect("a valid boleto");
             assert_eq!(info.boleto_type.as_deref(), Some("arrecadacao"));
         }
+    }
+
+    #[test]
+    fn test_is_valid_accepts_what_get_info_reads() {
+        let boleto = "00190000090114971860168524522114675860000102656";
+        let barcode = parse_digitable_line(boleto);
+        assert!(is_valid(&barcode));
+        assert!(is_valid(&format(boleto)));
+        assert!(!is_valid(&format!("{}.", boleto)));
+        assert!(!is_valid(&format!("{} a", boleto)));
+
+        let arrecadacao = generate_arrecadacao();
+        assert!(is_valid(&arrecadacao));
+        assert!(is_valid(&format(&arrecadacao)));
+    }
+
+    #[test]
+    fn test_is_valid_checks_the_currency() {
+        // Only the code of the real, 9, is accepted.
+        let line = |currency: u32| {
+            let field1 = format!("104{}12345", currency);
+            let (field2, tail) = ("0".repeat(10), "0".repeat(14));
+            let check_digit =
+                get_mod11(&format!("104{}{}12345{}{}", currency, tail, field2, field2));
+            format!(
+                "{}{}{}0{}0{}{}",
+                field1,
+                get_mod10(&field1),
+                field2,
+                field2,
+                check_digit,
+                tail
+            )
+        };
+        assert!(is_valid(&line(9)));
+        assert!(!is_valid(&line(8)));
     }
 }

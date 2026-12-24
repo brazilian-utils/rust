@@ -1,6 +1,8 @@
 //! IBAN (International Bank Account Number) utilities for the Brazilian
 //! IBAN layout.
 
+use crate::mask;
+
 /// Removes IBAN formatting, keeps letters and digits upper-cased, capped to
 /// 29 characters.
 ///
@@ -45,37 +47,18 @@ pub fn format(value: &str) -> String {
     result
 }
 
-/// Normalizes a possibly-masked IBAN into its 29-character compact form,
-/// rejecting a value with a separator inside a group.
-fn to_compact(value: &str) -> Option<String> {
-    let has_sep = value
-        .chars()
-        .any(|c| c.is_whitespace() || c == '.' || c == '-' || c == '/');
-
-    if has_sep {
-        let groups: Vec<&str> = value
-            .split(|c: char| c.is_whitespace() || c == '.' || c == '-' || c == '/')
-            .filter(|s| !s.is_empty())
-            .collect();
-        if groups.is_empty() {
-            return None;
-        }
-        for g in &groups[..groups.len() - 1] {
-            if g.len() != 4 || !g.chars().all(|c| c.is_ascii_alphanumeric()) {
-                return None;
-            }
-        }
-        let last = groups.last().unwrap();
-        if last.is_empty() || last.len() > 4 || !last.chars().all(|c| c.is_ascii_alphanumeric()) {
-            return None;
-        }
-        Some(groups.concat().to_uppercase())
-    } else {
-        if !value.chars().all(|c| c.is_ascii_alphanumeric()) {
-            return None;
-        }
-        Some(value.to_uppercase())
-    }
+/// The 29 characters of a valid Brazilian IBAN: `BR`, 2 check digits, 8
+/// characters of the ISPB, 15 digits of the branch and account, the account type
+/// and the owner.
+fn read(value: &str) -> Option<String> {
+    let compact = mask::groups(value, &[4, 4, 4, 4, 4, 4, 4, 1])?;
+    let is_numeric = |part: &str| part.bytes().all(|b| b.is_ascii_digit());
+    let is_well_formed = compact.starts_with("BR")
+        && is_numeric(&compact[2..4])
+        && is_numeric(&compact[12..27])
+        && compact.as_bytes()[27].is_ascii_uppercase()
+        && compact.as_bytes()[28] != b'0';
+    (is_well_formed && mod97_check(&compact)).then_some(compact)
 }
 
 /// Checks the ISO 7064 MOD 97-10 IBAN check digits.
@@ -117,16 +100,7 @@ fn mod97_check(compact: &str) -> bool {
 /// assert!(!is_valid("DE89370400440532013000"));
 /// ```
 pub fn is_valid(value: &str) -> bool {
-    let compact = match to_compact(value) {
-        Some(c) => c,
-        None => return false,
-    };
-
-    if compact.len() != 29 || !compact.starts_with("BR") {
-        return false;
-    }
-
-    mod97_check(&compact)
+    read(value).is_some()
 }
 
 /// Parsed fields of a Brazilian IBAN, as returned by [`get_info`].
@@ -154,11 +128,7 @@ pub struct IbanInfo {
 /// assert_eq!(info.branch, "00001");
 /// ```
 pub fn get_info(value: &str) -> Option<IbanInfo> {
-    if !is_valid(value) {
-        return None;
-    }
-
-    let compact = to_compact(value)?;
+    let compact = read(value)?;
 
     Some(IbanInfo {
         country_code: compact[0..2].to_string(),
@@ -236,5 +206,24 @@ mod tests {
             "BR1500000000000010932840814P2"
         );
         assert_eq!(parse(""), "");
+    }
+
+    #[test]
+    fn test_is_valid_checks_the_layout() {
+        /// Puts the check digits in an IBAN without them.
+        fn iban(bban: &str) -> String {
+            (0..=99)
+                .map(|digits| format!("BR{:02}{}", digits, bban))
+                .find(|iban| mod97_check(iban))
+                .unwrap()
+        }
+        let valid = iban("00000000000010932840814P2");
+        assert!(is_valid(&valid));
+        assert!(is_valid(&valid.to_lowercase()));
+        assert!(is_valid(&format!(" {} ", format(&valid))));
+        assert!(!is_valid(&format!("{}-{}", &valid[..5], &valid[5..])));
+        assert!(!is_valid(&iban("0000000000A010932840814P2")));
+        assert!(!is_valid(&iban("0000000000001093284081412")));
+        assert!(!is_valid(&iban("00000000000010932840814P0")));
     }
 }
