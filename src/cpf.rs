@@ -1,4 +1,6 @@
 use rand::Rng;
+use regex::Regex;
+use std::sync::OnceLock;
 
 const SIZE: usize = 11;
 
@@ -277,6 +279,89 @@ fn is_valid_checksum(input: &str) -> bool {
         && input.chars().nth(10).unwrap().to_digit(10).unwrap() == digit2 as u32
 }
 
+/// States of each Região Fiscal of the Receita Federal, sorted by state name.
+/// The index is the 9th digit of the CPF (`0` is the 10th region).
+///
+/// Source: Receita Federal,
+/// <https://www.gov.br/receitafederal/pt-br/composicao/srrf>.
+const FISCAL_REGION_STATES: [&[&str]; 10] = [
+    &["RS"],
+    &["DF", "GO", "MT", "MS", "TO"],
+    &["AC", "AP", "AM", "PA", "RO", "RR"],
+    &["CE", "MA", "PI"],
+    &["AL", "PB", "PE", "RN"],
+    &["BA", "SE"],
+    &["MG"],
+    &["ES", "RJ"],
+    &["SP"],
+    &["PR", "SC"],
+];
+
+/// Parsed fields of a CPF, as returned by [`get_info`].
+#[derive(Debug, Clone, PartialEq)]
+pub struct CpfInfo {
+    pub base: String,
+    pub fiscal_region: String,
+    pub states: Vec<String>,
+    pub check_digits: String,
+}
+
+/// Reads the fields of a CPF: the 8-digit base, the fiscal region digit with
+/// its states, and the 2 check digits.
+///
+/// The fiscal region is the one of the address given at the first
+/// registration, not the place of birth or of residence. `"0"` is the 10th
+/// region.
+///
+/// # Arguments
+///
+/// * `cpf` - The CPF, with or without its mask: unlike [`is_valid`], spaces,
+///   dots, hyphens and slashes between the groups are accepted.
+///
+/// # Returns
+///
+/// The fields, or `None` when the CPF is not valid.
+///
+/// # Examples
+///
+/// ```
+/// use brazilian_utils::cpf::get_info;
+///
+/// let info = get_info("123.456.789-09").unwrap();
+/// assert_eq!(info.base, "12345678");
+/// assert_eq!(info.fiscal_region, "9");
+/// assert_eq!(info.states, vec!["PR", "SC"]);
+/// assert_eq!(info.check_digits, "09");
+///
+/// assert_eq!(get_info("00000000000"), None);
+/// ```
+pub fn get_info(cpf: &str) -> Option<CpfInfo> {
+    static FORMAT: OnceLock<Regex> = OnceLock::new();
+    let format = FORMAT.get_or_init(|| {
+        Regex::new(r"^[0-9]{3}[\s.\-/]*[0-9]{3}[\s.\-/]*[0-9]{3}[\s.\-/]*[0-9]{2}$")
+            .expect("Invalid CPF regex")
+    });
+    if !format.is_match(cpf.trim()) {
+        return None;
+    }
+
+    let digits = parse(cpf);
+    if !is_valid(&digits) {
+        return None;
+    }
+
+    let region: usize = digits[8..9].parse().ok()?;
+    Some(CpfInfo {
+        base: digits[0..8].to_string(),
+        fiscal_region: digits[8..9].to_string(),
+        states: FISCAL_REGION_STATES[region]
+            .iter()
+            .map(|s| s.to_string())
+            .collect(),
+        check_digits: digits[9..].to_string(),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -451,5 +536,199 @@ mod tests {
         assert!(is_valid(&cpf1));
         assert!(is_valid(&cpf2));
         assert!(is_valid(&cpf3));
+    }
+
+    #[test]
+    fn test_get_info_contract_cases() {
+        let cases: Vec<(&str, _)> = vec![
+            (
+                "123.456.789-09",
+                Some(CpfInfo {
+                    base: "12345678".to_string(),
+                    fiscal_region: "9".to_string(),
+                    states: vec!["PR".to_string(), "SC".to_string()],
+                    check_digits: "09".to_string(),
+                }),
+            ),
+            ("12345678900", None),
+            (
+                "12345678909",
+                Some(CpfInfo {
+                    base: "12345678".to_string(),
+                    fiscal_region: "9".to_string(),
+                    states: vec!["PR".to_string(), "SC".to_string()],
+                    check_digits: "09".to_string(),
+                }),
+            ),
+            (
+                "40152673113",
+                Some(CpfInfo {
+                    base: "40152673".to_string(),
+                    fiscal_region: "1".to_string(),
+                    states: vec![
+                        "DF".to_string(),
+                        "GO".to_string(),
+                        "MT".to_string(),
+                        "MS".to_string(),
+                        "TO".to_string(),
+                    ],
+                    check_digits: "13".to_string(),
+                }),
+            ),
+            (
+                "73091462200",
+                Some(CpfInfo {
+                    base: "73091462".to_string(),
+                    fiscal_region: "2".to_string(),
+                    states: vec![
+                        "AC".to_string(),
+                        "AP".to_string(),
+                        "AM".to_string(),
+                        "PA".to_string(),
+                        "RO".to_string(),
+                        "RR".to_string(),
+                    ],
+                    check_digits: "00".to_string(),
+                }),
+            ),
+            (
+                "20581746317",
+                Some(CpfInfo {
+                    base: "20581746".to_string(),
+                    fiscal_region: "3".to_string(),
+                    states: vec!["CE".to_string(), "MA".to_string(), "PI".to_string()],
+                    check_digits: "17".to_string(),
+                }),
+            ),
+            (
+                "91827364483",
+                Some(CpfInfo {
+                    base: "91827364".to_string(),
+                    fiscal_region: "4".to_string(),
+                    states: vec![
+                        "AL".to_string(),
+                        "PB".to_string(),
+                        "PE".to_string(),
+                        "RN".to_string(),
+                    ],
+                    check_digits: "83".to_string(),
+                }),
+            ),
+            (
+                "56473829598",
+                Some(CpfInfo {
+                    base: "56473829".to_string(),
+                    fiscal_region: "5".to_string(),
+                    states: vec!["BA".to_string(), "SE".to_string()],
+                    check_digits: "98".to_string(),
+                }),
+            ),
+            (
+                "37192048631",
+                Some(CpfInfo {
+                    base: "37192048".to_string(),
+                    fiscal_region: "6".to_string(),
+                    states: vec!["MG".to_string()],
+                    check_digits: "31".to_string(),
+                }),
+            ),
+            (
+                "84620513717",
+                Some(CpfInfo {
+                    base: "84620513".to_string(),
+                    fiscal_region: "7".to_string(),
+                    states: vec!["ES".to_string(), "RJ".to_string()],
+                    check_digits: "17".to_string(),
+                }),
+            ),
+            (
+                "15937264819",
+                Some(CpfInfo {
+                    base: "15937264".to_string(),
+                    fiscal_region: "8".to_string(),
+                    states: vec!["SP".to_string()],
+                    check_digits: "19".to_string(),
+                }),
+            ),
+            (
+                "60248175920",
+                Some(CpfInfo {
+                    base: "60248175".to_string(),
+                    fiscal_region: "9".to_string(),
+                    states: vec!["PR".to_string(), "SC".to_string()],
+                    check_digits: "20".to_string(),
+                }),
+            ),
+            (
+                "48301692065",
+                Some(CpfInfo {
+                    base: "48301692".to_string(),
+                    fiscal_region: "0".to_string(),
+                    states: vec!["RS".to_string()],
+                    check_digits: "65".to_string(),
+                }),
+            ),
+            (
+                "280012389-38",
+                Some(CpfInfo {
+                    base: "28001238".to_string(),
+                    fiscal_region: "9".to_string(),
+                    states: vec!["PR".to_string(), "SC".to_string()],
+                    check_digits: "38".to_string(),
+                }),
+            ),
+            (
+                " 111 444 777 35\n",
+                Some(CpfInfo {
+                    base: "11144477".to_string(),
+                    fiscal_region: "7".to_string(),
+                    states: vec!["ES".to_string(), "RJ".to_string()],
+                    check_digits: "35".to_string(),
+                }),
+            ),
+            ("00000000000", None),
+            ("111.111.111-11", None),
+            ("1234567890", None),
+            ("123456789090", None),
+            ("123.456.789-09a", None),
+            ("123_456_789_09", None),
+            ("", None),
+            ("__proto__", None),
+        ];
+        for (value, expected) in cases {
+            assert_eq!(get_info(value), expected, "{value:?}");
+        }
+    }
+
+    #[test]
+    fn test_get_info_malformed_values_do_not_panic() {
+        for value in [
+            "",
+            " ",
+            "٠٠٠",
+            "é",
+            "123.456.789-٠9",
+            "ção/0001-42",
+            "\u{a0}",
+            "-./",
+        ] {
+            assert_eq!(get_info(value), None, "{value:?}");
+        }
+    }
+
+    #[test]
+    fn test_get_info_of_generated_cpfs() {
+        for _ in 0..200 {
+            let cpf = generate();
+            let info = get_info(&cpf).unwrap();
+            assert_eq!(
+                info.base.clone() + &info.fiscal_region + &info.check_digits,
+                cpf
+            );
+            assert!(!info.states.is_empty(), "{cpf}");
+            assert_eq!(get_info(&format_cpf(&cpf).unwrap()), Some(info));
+        }
+        let states: usize = FISCAL_REGION_STATES.iter().map(|s| s.len()).sum();
+        assert_eq!(states, 27);
     }
 }

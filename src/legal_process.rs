@@ -1,8 +1,10 @@
 /// Legal process (processo jurídico) utilities for Brazilian legal system.
 use chrono::Datelike;
 use rand::Rng;
+use regex::Regex;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
+use std::sync::OnceLock;
 
 /// Structure to hold legal process validation data for each organ.
 #[derive(Debug, Deserialize, Serialize)]
@@ -289,6 +291,117 @@ pub fn generate(options: Option<GenerateProcessoJuridicoParams>) -> Option<Strin
     Some(format!("{}{}{}{}{}{}", nnnnnnn, dd, year, orgao, tr, oooo))
 }
 
+/// Name of each segment of the Judiciary (órgão `J`), from `1` to `9`.
+const SEGMENTS: [&str; 9] = [
+    "supreme-federal-court",
+    "national-council-of-justice",
+    "superior-court-of-justice",
+    "federal",
+    "labor",
+    "electoral",
+    "military",
+    "state",
+    "state-military",
+];
+
+/// Whether a tribunal (`TR`) exists in a segment (`J`), per CNJ Resolução
+/// 65/2008. `00` is the superior court of the segment and `90` its council.
+fn is_known_tribunal(segment: u32, tribunal: u32) -> bool {
+    match segment {
+        1..=3 => tribunal == 0,
+        4 => matches!(tribunal, 1..=6 | 90),
+        5 => matches!(tribunal, 0..=24 | 90),
+        6 => tribunal <= 27,
+        7 => tribunal <= 12,
+        8 => matches!(tribunal, 1..=27),
+        9 => matches!(tribunal, 13 | 21 | 26),
+        _ => false,
+    }
+}
+
+/// Parsed fields of a legal process ID, as returned by [`get_info`].
+#[derive(Debug, Clone, PartialEq)]
+pub struct LegalProcessInfo {
+    pub sequential_number: String,
+    pub check_digits: String,
+    pub year: i32,
+    pub segment: String,
+    pub segment_code: String,
+    pub tribunal_code: String,
+    pub origin_unit: String,
+}
+
+/// Reads the fields of a legal process ID: the sequential number, the check
+/// digits, the year, the segment of the Judiciary, the tribunal and the unit
+/// of origin.
+///
+/// The check digits, the segment and the tribunal are validated. The unit of
+/// origin is not, because each tribunal codifies its own: a process that
+/// [`is_valid`] rejects for an unknown unit of origin still has its fields
+/// read. The other way around, [`is_valid`] and [`generate`] use the tribunals
+/// `01`, `02` and `03` in the segments `1`, `2` and `3`, whose only tribunal in
+/// the CNJ resolution is `00`: this function returns `None` for them.
+///
+/// `segment` is one of `supreme-federal-court`, `national-council-of-justice`,
+/// `superior-court-of-justice`, `federal`, `labor`, `electoral`, `military`,
+/// `state` or `state-military`.
+///
+/// # Arguments
+///
+/// * `legal_process_id` - The legal process ID, with or without its mask.
+///
+/// # Returns
+///
+/// The fields, or `None` when the legal process ID is not valid.
+///
+/// # Examples
+///
+/// ```
+/// use brazilian_utils::legal_process::get_info;
+///
+/// let info = get_info("0002080-25.2012.5.15.0049").unwrap();
+/// assert_eq!(info.sequential_number, "0002080");
+/// assert_eq!(info.year, 2012);
+/// assert_eq!(info.segment, "labor");
+/// assert_eq!(info.tribunal_code, "15");
+///
+/// assert_eq!(get_info("123"), None);
+/// ```
+pub fn get_info(legal_process_id: &str) -> Option<LegalProcessInfo> {
+    static FORMAT: OnceLock<Regex> = OnceLock::new();
+    let format = FORMAT.get_or_init(|| {
+        Regex::new(concat!(
+            r"^[0-9]{7}[\s.\-/]*[0-9]{2}[\s.\-/]*[0-9]{4}[\s.\-/]*[0-9]",
+            r"[\s.\-/]*[0-9]{2}[\s.\-/]*[0-9]{4}$"
+        ))
+        .expect("Invalid legal process regex")
+    });
+    if !format.is_match(legal_process_id.trim()) {
+        return None;
+    }
+
+    let digits: String = legal_process_id
+        .chars()
+        .filter(|c| c.is_ascii_digit())
+        .collect();
+    let segment: u32 = digits[13..14].parse().ok()?;
+    let tribunal: u32 = digits[14..16].parse().ok()?;
+    let base = format!("{}{}", &digits[0..7], &digits[9..]);
+    if !is_known_tribunal(segment, tribunal) || checksum(&base) != digits[7..9] {
+        return None;
+    }
+
+    Some(LegalProcessInfo {
+        sequential_number: digits[0..7].to_string(),
+        check_digits: digits[7..9].to_string(),
+        year: digits[9..13].parse().ok()?,
+        segment: SEGMENTS[segment as usize - 1].to_string(),
+        segment_code: digits[13..14].to_string(),
+        tribunal_code: digits[14..16].to_string(),
+        origin_unit: digits[16..].to_string(),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -463,6 +576,299 @@ mod tests {
                 "Generated ID should be valid: {}",
                 id_str
             );
+        }
+    }
+
+    #[test]
+    fn test_get_info_contract_cases() {
+        let cases: Vec<(&str, _)> = vec![
+            (
+                "0002080-25.2012.5.15.0049",
+                Some(LegalProcessInfo {
+                    sequential_number: "0002080".to_string(),
+                    check_digits: "25".to_string(),
+                    year: 2012,
+                    segment: "labor".to_string(),
+                    segment_code: "5".to_string(),
+                    tribunal_code: "15".to_string(),
+                    origin_unit: "0049".to_string(),
+                }),
+            ),
+            ("0000100-23.2008.8.28.0000", None),
+            ("", None),
+            (
+                "0000100-85.2008.1.00.0000",
+                Some(LegalProcessInfo {
+                    sequential_number: "0000100".to_string(),
+                    check_digits: "85".to_string(),
+                    year: 2008,
+                    segment: "supreme-federal-court".to_string(),
+                    segment_code: "1".to_string(),
+                    tribunal_code: "00".to_string(),
+                    origin_unit: "0000".to_string(),
+                }),
+            ),
+            ("0000100", None),
+            ("0000", None),
+            (
+                "0000100-04.2008.2.00.0000",
+                Some(LegalProcessInfo {
+                    sequential_number: "0000100".to_string(),
+                    check_digits: "04".to_string(),
+                    year: 2008,
+                    segment: "national-council-of-justice".to_string(),
+                    segment_code: "2".to_string(),
+                    tribunal_code: "00".to_string(),
+                    origin_unit: "0000".to_string(),
+                }),
+            ),
+            (
+                "0000100-20.2008.3.00.0000",
+                Some(LegalProcessInfo {
+                    sequential_number: "0000100".to_string(),
+                    check_digits: "20".to_string(),
+                    year: 2008,
+                    segment: "superior-court-of-justice".to_string(),
+                    segment_code: "3".to_string(),
+                    tribunal_code: "00".to_string(),
+                    origin_unit: "0000".to_string(),
+                }),
+            ),
+            (
+                "0000100-09.2008.4.01.0000",
+                Some(LegalProcessInfo {
+                    sequential_number: "0000100".to_string(),
+                    check_digits: "09".to_string(),
+                    year: 2008,
+                    segment: "federal".to_string(),
+                    segment_code: "4".to_string(),
+                    tribunal_code: "01".to_string(),
+                    origin_unit: "0000".to_string(),
+                }),
+            ),
+            ("0002080", None),
+            ("0049", None),
+            (
+                "0000100-18.2008.6.27.0000",
+                Some(LegalProcessInfo {
+                    sequential_number: "0000100".to_string(),
+                    check_digits: "18".to_string(),
+                    year: 2008,
+                    segment: "electoral".to_string(),
+                    segment_code: "6".to_string(),
+                    tribunal_code: "27".to_string(),
+                    origin_unit: "0000".to_string(),
+                }),
+            ),
+            (
+                "0000100-51.2008.7.12.0000",
+                Some(LegalProcessInfo {
+                    sequential_number: "0000100".to_string(),
+                    check_digits: "51".to_string(),
+                    year: 2008,
+                    segment: "military".to_string(),
+                    segment_code: "7".to_string(),
+                    tribunal_code: "12".to_string(),
+                    origin_unit: "0000".to_string(),
+                }),
+            ),
+            (
+                "0000100-73.2008.8.01.0000",
+                Some(LegalProcessInfo {
+                    sequential_number: "0000100".to_string(),
+                    check_digits: "73".to_string(),
+                    year: 2008,
+                    segment: "state".to_string(),
+                    segment_code: "8".to_string(),
+                    tribunal_code: "01".to_string(),
+                    origin_unit: "0000".to_string(),
+                }),
+            ),
+            (
+                "0000100-93.2008.9.26.0000",
+                Some(LegalProcessInfo {
+                    sequential_number: "0000100".to_string(),
+                    check_digits: "93".to_string(),
+                    year: 2008,
+                    segment: "state-military".to_string(),
+                    segment_code: "9".to_string(),
+                    tribunal_code: "26".to_string(),
+                    origin_unit: "0000".to_string(),
+                }),
+            ),
+            (
+                "00020802520125150049",
+                Some(LegalProcessInfo {
+                    sequential_number: "0002080".to_string(),
+                    check_digits: "25".to_string(),
+                    year: 2012,
+                    segment: "labor".to_string(),
+                    segment_code: "5".to_string(),
+                    tribunal_code: "15".to_string(),
+                    origin_unit: "0049".to_string(),
+                }),
+            ),
+            (
+                "0002080/25.2012.5.15.0049",
+                Some(LegalProcessInfo {
+                    sequential_number: "0002080".to_string(),
+                    check_digits: "25".to_string(),
+                    year: 2012,
+                    segment: "labor".to_string(),
+                    segment_code: "5".to_string(),
+                    tribunal_code: "15".to_string(),
+                    origin_unit: "0049".to_string(),
+                }),
+            ),
+            (
+                "0002080-25.2012.515.0049",
+                Some(LegalProcessInfo {
+                    sequential_number: "0002080".to_string(),
+                    check_digits: "25".to_string(),
+                    year: 2012,
+                    segment: "labor".to_string(),
+                    segment_code: "5".to_string(),
+                    tribunal_code: "15".to_string(),
+                    origin_unit: "0049".to_string(),
+                }),
+            ),
+            (" 0002080-25.2012.5.15.0049\\n", None),
+            (
+                "0000100-68.2008.4.06.0000",
+                Some(LegalProcessInfo {
+                    sequential_number: "0000100".to_string(),
+                    check_digits: "68".to_string(),
+                    year: 2008,
+                    segment: "federal".to_string(),
+                    segment_code: "4".to_string(),
+                    tribunal_code: "06".to_string(),
+                    origin_unit: "0000".to_string(),
+                }),
+            ),
+            (
+                "0000100-31.2008.4.90.0000",
+                Some(LegalProcessInfo {
+                    sequential_number: "0000100".to_string(),
+                    check_digits: "31".to_string(),
+                    year: 2008,
+                    segment: "federal".to_string(),
+                    segment_code: "4".to_string(),
+                    tribunal_code: "90".to_string(),
+                    origin_unit: "0000".to_string(),
+                }),
+            ),
+            (
+                "0000100-47.2008.5.90.0000",
+                Some(LegalProcessInfo {
+                    sequential_number: "0000100".to_string(),
+                    check_digits: "47".to_string(),
+                    year: 2008,
+                    segment: "labor".to_string(),
+                    segment_code: "5".to_string(),
+                    tribunal_code: "90".to_string(),
+                    origin_unit: "0000".to_string(),
+                }),
+            ),
+            (
+                "0000100-52.2008.5.00.0000",
+                Some(LegalProcessInfo {
+                    sequential_number: "0000100".to_string(),
+                    check_digits: "52".to_string(),
+                    year: 2008,
+                    segment: "labor".to_string(),
+                    segment_code: "5".to_string(),
+                    tribunal_code: "00".to_string(),
+                    origin_unit: "0000".to_string(),
+                }),
+            ),
+            (
+                "0000100-68.2008.6.00.0000",
+                Some(LegalProcessInfo {
+                    sequential_number: "0000100".to_string(),
+                    check_digits: "68".to_string(),
+                    year: 2008,
+                    segment: "electoral".to_string(),
+                    segment_code: "6".to_string(),
+                    tribunal_code: "00".to_string(),
+                    origin_unit: "0000".to_string(),
+                }),
+            ),
+            (
+                "0000100-84.2008.7.00.0000",
+                Some(LegalProcessInfo {
+                    sequential_number: "0000100".to_string(),
+                    check_digits: "84".to_string(),
+                    year: 2008,
+                    segment: "military".to_string(),
+                    segment_code: "7".to_string(),
+                    tribunal_code: "00".to_string(),
+                    origin_unit: "0000".to_string(),
+                }),
+            ),
+            (
+                "0000100-56.2008.9.13.0000",
+                Some(LegalProcessInfo {
+                    sequential_number: "0000100".to_string(),
+                    check_digits: "56".to_string(),
+                    year: 2008,
+                    segment: "state-military".to_string(),
+                    segment_code: "9".to_string(),
+                    tribunal_code: "13".to_string(),
+                    origin_unit: "0000".to_string(),
+                }),
+            ),
+            (
+                "0000100-34.2008.9.21.0000",
+                Some(LegalProcessInfo {
+                    sequential_number: "0000100".to_string(),
+                    check_digits: "34".to_string(),
+                    year: 2008,
+                    segment: "state-military".to_string(),
+                    segment_code: "9".to_string(),
+                    tribunal_code: "21".to_string(),
+                    origin_unit: "0000".to_string(),
+                }),
+            ),
+            ("0002080-26.2012.5.15.0049", None),
+            ("0000100-68.2008.4.07.0000", None),
+            ("0002080252012515004", None),
+            ("000208025201251500490", None),
+            ("ab00020802520125150049", None),
+            ("0002080_25.2012.5.15.0049", None),
+            (" ", None),
+        ];
+        for (value, expected) in cases {
+            assert_eq!(get_info(value), expected, "{value:?}");
+        }
+    }
+
+    #[test]
+    fn test_get_info_malformed_values_do_not_panic() {
+        for value in [
+            "",
+            " ",
+            "٠٠٠",
+            "é",
+            "123.456.789-٠9",
+            "ção/0001-42",
+            "\u{a0}",
+            "-./",
+        ] {
+            assert_eq!(get_info(value), None, "{value:?}");
+        }
+    }
+
+    #[test]
+    fn test_get_info_of_generated_legal_processes() {
+        // The segments 1 to 3 are left out: see the documentation of `get_info`.
+        for i in 0..200 {
+            let id = generate(Some(GenerateProcessoJuridicoParams {
+                court: Some(4 + i % 6),
+                ..Default::default()
+            }))
+            .unwrap();
+            let info = get_info(&id).unwrap();
+            assert_eq!(get_info(&format_legal_process(&id).unwrap()), Some(info));
         }
     }
 }

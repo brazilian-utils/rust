@@ -4,6 +4,10 @@
 //! A boleto digitable line is a 47-digit numeric string that contains
 //! payment information and verification digits.
 
+use chrono::{Duration, Local, NaiveDate};
+use regex::Regex;
+use std::sync::OnceLock;
+
 /// Length of a valid boleto digitable line (47 digits)
 const DIGITABLE_LINE_LENGTH: usize = 47;
 
@@ -408,6 +412,219 @@ pub fn validate(digitable_line: &str) -> bool {
     is_valid(digitable_line)
 }
 
+/// Base date of the fator de vencimento (due date factor).
+const DUE_DATE_BASE: (i32, u32, u32) = (1997, 10, 7);
+
+/// Days between two dates that share the same fator de vencimento.
+const DUE_DATE_CYCLE: i64 = 9000;
+
+/// Smallest fator de vencimento: below it, the boleto has no due date.
+const DUE_DATE_MIN_FACTOR: i64 = 1000;
+
+/// Days before and after the reference date in which a due date is searched.
+const DUE_DATE_RANGE: (i64, i64) = (-3000, 5500);
+
+/// Parsed fields of a boleto, as returned by [`get_info`].
+#[derive(Debug, Clone, PartialEq)]
+pub struct BoletoInfo {
+    /// Amount in cents.
+    pub amount: u64,
+    /// `None` when the boleto carries no due date.
+    pub expiration_date: Option<NaiveDate>,
+    /// 3-digit COMPE code; empty for a boleto de arrecadação.
+    pub bank_code: String,
+    /// ISPB of the issuer, only for a slip that carries it instead of the
+    /// amount (bank `988`).
+    pub ispb: Option<String>,
+    /// `"arrecadacao"` for a boleto de arrecadação.
+    pub boleto_type: Option<String>,
+    /// Segment of a boleto de arrecadação.
+    pub segment: Option<u32>,
+    /// Amount in reais of a boleto de arrecadação.
+    pub value: Option<f64>,
+    /// Whether the amount of a boleto de arrecadação is an effective value
+    /// instead of a reference quantity.
+    pub has_effective_value: Option<bool>,
+}
+
+/// Calculate the mod 11 check digit of a boleto de arrecadação, whose
+/// remainders 0 and 1 give 0 instead of 1
+fn get_mod11_arrecadacao(value: &str) -> u32 {
+    let sum: u32 = value
+        .chars()
+        .rev()
+        .zip((MOD11_WEIGHT_INITIAL..=MOD11_WEIGHT_END).cycle())
+        .map(|(ch, weight)| ch.to_digit(10).unwrap_or(0) * weight)
+        .sum();
+
+    match sum % 11 {
+        0 | 1 => 0,
+        remainder => 11 - remainder,
+    }
+}
+
+/// Reads a boleto de arrecadação: the 48-digit linha digitável or the 44-digit
+/// barcode
+fn get_arrecadacao_info(digits: &str) -> Option<BoletoInfo> {
+    let blocks: Vec<&str> = match digits.len() {
+        48 => (0..4).map(|i| &digits[i * 12..i * 12 + 12]).collect(),
+        44 => Vec::new(),
+        _ => return None,
+    };
+    let barcode: String = if blocks.is_empty() {
+        digits.to_string()
+    } else {
+        blocks.iter().map(|block| &block[..11]).collect()
+    };
+
+    let check_digit: fn(&str) -> u32 = match &barcode[2..3] {
+        "6" | "7" => get_mod10,
+        "8" | "9" => get_mod11_arrecadacao,
+        _ => return None,
+    };
+    let matches = |value: &str, digit: &str| digit == check_digit(value).to_string();
+    let without_check_digit = format!("{}{}", &barcode[..3], &barcode[4..]);
+    if !matches(&without_check_digit, &barcode[3..4])
+        || !blocks
+            .iter()
+            .all(|block| matches(&block[..11], &block[11..]))
+    {
+        return None;
+    }
+
+    let segment: u32 = barcode[1..2].parse().ok()?;
+    if segment == 0 || segment == 8 {
+        return None;
+    }
+
+    let amount: u64 = barcode[4..15].parse().ok()?;
+    Some(BoletoInfo {
+        amount,
+        expiration_date: None,
+        bank_code: String::new(),
+        ispb: None,
+        boleto_type: Some("arrecadacao".to_string()),
+        segment: Some(segment),
+        value: Some(amount as f64 / 100.0),
+        has_effective_value: Some(matches!(&barcode[2..3], "6" | "8")),
+    })
+}
+
+/// Resolves a fator de vencimento to the date nearest to the reference date
+fn get_expiration_date(factor: i64, reference_date: NaiveDate) -> Option<NaiveDate> {
+    if factor < DUE_DATE_MIN_FACTOR {
+        return None;
+    }
+
+    let (year, month, day) = DUE_DATE_BASE;
+    let base = NaiveDate::from_ymd_opt(year, month, day)?;
+    let reference = (reference_date - base).num_days();
+    let cycle = (reference - factor).div_euclid(DUE_DATE_CYCLE).max(0);
+    let candidates = [cycle, cycle + 1].map(|c| c * DUE_DATE_CYCLE + factor);
+
+    let (before, after) = DUE_DATE_RANGE;
+    let days = candidates
+        .into_iter()
+        .find(|days| (before..=after).contains(&(days - reference)))
+        .or_else(|| {
+            candidates
+                .into_iter()
+                .min_by_key(|days| (days - reference).abs())
+        })?;
+
+    base.checked_add_signed(Duration::days(days))
+}
+
+/// Reads the amount, the due date and the bank code of a boleto: the linha
+/// digitável or the barcode of a cobrança bancária or of a boleto de
+/// arrecadação.
+///
+/// The fator de vencimento was reset on 2025-02-22, so it maps to two dates
+/// 9000 days apart. The date from 3000 days before to 5500 days after
+/// `reference_date` is chosen. Pass a `reference_date` whenever the answer has
+/// to stay the same as time passes.
+///
+/// # Arguments
+///
+/// * `value` - The boleto. Unlike [`is_valid`], the 44-digit barcode and the
+///   boleto de arrecadação are accepted, only spaces, dots, hyphens and slashes
+///   may separate the digits, and the currency code must be `9` (real).
+/// * `reference_date` - The date used to resolve the due date; today by
+///   default.
+///
+/// # Returns
+///
+/// The fields, or `None` when the boleto is not valid.
+///
+/// # Examples
+///
+/// ```
+/// use brazilian_utils::boleto::get_info;
+/// use chrono::NaiveDate;
+///
+/// let info = get_info(
+///     "00190000090114971860168524522114675860000102656",
+///     NaiveDate::from_ymd_opt(2018, 7, 1),
+/// )
+/// .unwrap();
+/// assert_eq!(info.amount, 102656);
+/// assert_eq!(info.bank_code, "001");
+/// assert_eq!(info.expiration_date, NaiveDate::from_ymd_opt(2018, 7, 15));
+///
+/// assert_eq!(get_info("123", None), None);
+/// ```
+pub fn get_info(value: &str, reference_date: Option<NaiveDate>) -> Option<BoletoInfo> {
+    static FORMAT: OnceLock<Regex> = OnceLock::new();
+    let format = FORMAT
+        .get_or_init(|| Regex::new(r"^[0-9]+(?:[\s.\-/]+[0-9]+)*$").expect("Invalid boleto regex"));
+    if !format.is_match(value.trim()) {
+        return None;
+    }
+
+    let digits = only_numbers(value);
+    if digits.starts_with('8') && digits.len() != DIGITABLE_LINE_LENGTH {
+        return get_arrecadacao_info(&digits);
+    }
+
+    let barcode = match digits.len() {
+        44 => digits,
+        DIGITABLE_LINE_LENGTH if validate_digitable_line_partials(&digits) => {
+            parse_digitable_line(&digits)
+        }
+        _ => return None,
+    };
+
+    // Bank 988 with currency code 0 carries the ISPB of the issuer.
+    let is_ispb_only = barcode.starts_with("9880") && &barcode[5..11] == "000000";
+    let without_check_digit = format!(
+        "{}{}",
+        &barcode[..CHECK_DIGIT_MOD11_POSITION],
+        &barcode[CHECK_DIGIT_MOD11_POSITION + 1..]
+    );
+    if (&barcode[3..4] != "9" && !is_ispb_only)
+        || get_mod11(&without_check_digit).to_string() != barcode[4..5]
+    {
+        return None;
+    }
+
+    let reference_date = reference_date.unwrap_or_else(|| Local::now().date_naive());
+    let factor: i64 = barcode[5..9].parse().ok()?;
+    Some(BoletoInfo {
+        amount: if is_ispb_only {
+            0
+        } else {
+            barcode[9..19].parse().ok()?
+        },
+        expiration_date: get_expiration_date(factor, reference_date),
+        bank_code: barcode[0..3].to_string(),
+        ispb: is_ispb_only.then(|| barcode[11..19].to_string()),
+        boleto_type: None,
+        segment: None,
+        value: None,
+        has_effective_value: None,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -556,5 +773,171 @@ mod tests {
     fn test_validate_alias() {
         assert!(validate("00190000090114971860168524522114675860000102656"));
         assert!(!validate("00190000020114971860168524522114675860000102656"));
+    }
+
+    #[test]
+    fn test_get_info_contract_cases() {
+        let cases: Vec<(&str, _)> = vec![
+            ("", None),
+            ("00190000090114971860168524522114775860000102656", None),
+            ("00170000010114971860168524522114275860000102656", None),
+            (
+                "98800000060114971860168524522114100000018236120",
+                Some(BoletoInfo {
+                    amount: 0,
+                    expiration_date: None,
+                    bank_code: "988".to_string(),
+                    ispb: Some("18236120".to_string()),
+                    boleto_type: None,
+                    segment: None,
+                    value: None,
+                    has_effective_value: None,
+                }),
+            ),
+            ("abc", None),
+            (
+                "846100000005246100291102005460339004695895061080",
+                Some(BoletoInfo {
+                    amount: 2461,
+                    expiration_date: None,
+                    bank_code: "".to_string(),
+                    ispb: None,
+                    boleto_type: Some("arrecadacao".to_string()),
+                    segment: Some(4),
+                    value: Some(24.61),
+                    has_effective_value: Some(true),
+                }),
+            ),
+            ("80491758600001026560000001149718606852452211", None),
+            ("84610000000246100291100054603390069589506109", None),
+            (
+                "abc00190000090114971860168524522114675860000102656zzz",
+                None,
+            ),
+            (
+                "00191000000001026560000001149718606852452211",
+                Some(BoletoInfo {
+                    amount: 102656,
+                    expiration_date: None,
+                    bank_code: "001".to_string(),
+                    ispb: None,
+                    boleto_type: None,
+                    segment: None,
+                    value: None,
+                    has_effective_value: None,
+                }),
+            ),
+            (
+                "98801000000182361200000001149718606852452211",
+                Some(BoletoInfo {
+                    amount: 0,
+                    expiration_date: None,
+                    bank_code: "988".to_string(),
+                    ispb: Some("18236120".to_string()),
+                    boleto_type: None,
+                    segment: None,
+                    value: None,
+                    has_effective_value: None,
+                }),
+            ),
+            (
+                "84610000000246100291100054603390069589506108",
+                Some(BoletoInfo {
+                    amount: 2461,
+                    expiration_date: None,
+                    bank_code: "".to_string(),
+                    ispb: None,
+                    boleto_type: Some("arrecadacao".to_string()),
+                    segment: Some(4),
+                    value: Some(24.61),
+                    has_effective_value: Some(true),
+                }),
+            ),
+            (
+                "84610000000-5 24610029110-2 00546033900-4 69589506108-0",
+                Some(BoletoInfo {
+                    amount: 2461,
+                    expiration_date: None,
+                    bank_code: "".to_string(),
+                    ispb: None,
+                    boleto_type: Some("arrecadacao".to_string()),
+                    segment: Some(4),
+                    value: Some(24.61),
+                    has_effective_value: Some(true),
+                }),
+            ),
+            (
+                "847900000005246100291102005460339004695895061080",
+                Some(BoletoInfo {
+                    amount: 2461,
+                    expiration_date: None,
+                    bank_code: "".to_string(),
+                    ispb: None,
+                    boleto_type: Some("arrecadacao".to_string()),
+                    segment: Some(4),
+                    value: Some(24.61),
+                    has_effective_value: Some(false),
+                }),
+            ),
+        ];
+        for (value, expected) in cases {
+            assert_eq!(get_info(value, None), expected, "{value:?}");
+        }
+    }
+
+    #[test]
+    fn test_get_info_contract_cases_with_reference_date() {
+        // Slip of R$ 1.026,56, with the factor and the check digit changed.
+        let cases = [
+            ("675860000", (2025, 6, 15), Some((2018, 7, 15))),
+            ("100000000", (2025, 6, 15), None),
+            ("209990000", (2025, 6, 15), None),
+            ("210000000", (2025, 6, 15), Some((2025, 2, 22))),
+            ("810010000", (2025, 6, 15), Some((2025, 2, 23))),
+            ("799990000", (2025, 6, 15), Some((2025, 2, 21))),
+            ("576540000", (2025, 6, 15), Some((2018, 9, 21))),
+            ("489990000", (2025, 6, 15), Some((2022, 5, 28))),
+            ("350000000", (2025, 6, 15), Some((2036, 2, 5))),
+            ("210000000", (2000, 7, 1), Some((2000, 7, 3))),
+            // Neither date is inside the range: the nearest one.
+            ("466140000", (2025, 6, 15), Some((2015, 11, 16))),
+            // The date inside the range wins over the nearest one.
+            ("210000000", (2011, 6, 16), Some((2025, 2, 22))),
+            ("210000000", (1985, 6, 12), Some((2000, 7, 3))),
+            ("970000000", (2000, 1, 1), Some((2016, 12, 6))),
+            ("488410000", (2000, 1, 1), Some((2021, 12, 21))),
+            ("799990000", (2000, 1, 1), Some((2025, 2, 21))),
+            ("488410000", (2003, 1, 1), Some((2021, 12, 21))),
+            ("350000000", (2026, 9, 29), Some((2036, 2, 5))),
+            ("350000000", (2015, 1, 1), Some((2011, 6, 16))),
+        ];
+        let date = |(y, m, d)| NaiveDate::from_ymd_opt(y, m, d);
+        for (factor, reference, expected) in cases {
+            let line = format!("00190000090114971860168524522114{factor}102656");
+            let info = get_info(&line, date(reference)).expect(&line);
+            assert_eq!(info.amount, 102656, "{line}");
+            assert_eq!(info.bank_code, "001", "{line}");
+            assert_eq!(
+                info.expiration_date,
+                expected.and_then(date),
+                "{line} {reference:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn test_get_info_malformed_values_do_not_panic() {
+        for value in [
+            "",
+            " ",
+            "٠٠٠",
+            "é",
+            "123.456.789-٠9",
+            "ção/0001-42",
+            "\u{a0}",
+            "-./",
+        ] {
+            assert_eq!(get_info(value, None), None, "{value:?}");
+        }
     }
 }
