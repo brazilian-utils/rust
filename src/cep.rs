@@ -1,3 +1,4 @@
+use crate::mask;
 use crate::state::{self, State};
 use rand::Rng;
 use serde::{Deserialize, Serialize};
@@ -110,6 +111,8 @@ pub fn parse(value: &str) -> String {
 /// This function takes a CEP (Postal Code) as input and, if it is a valid
 /// 8-digit CEP, formats it into the standard "12345-678" format.
 ///
+/// See [`format()`] to format without validating, or with options.
+///
 /// # Arguments
 ///
 /// * `cep` - The input CEP (Postal Code) to be formatted.
@@ -132,6 +135,35 @@ pub fn format_cep(cep: &str) -> Option<String> {
     } else {
         None
     }
+}
+
+/// Options of [`format()`].
+#[derive(Debug, Clone, Default)]
+pub struct FormatCepOptions {
+    /// Completes the value with zeros on the left. Default: `false`.
+    pub pad: Option<bool>,
+}
+
+/// Formats a CEP with the mask `00000-000`, as far as the digits go.
+///
+/// Only the structure changes: unlike [`format_cep`], it does not validate the
+/// value (use [`is_valid`]).
+///
+/// # Examples
+///
+/// ```
+/// use brazilian_utils::cep::{format, FormatCepOptions};
+///
+/// assert_eq!(format("01310200", None), "01310-200");
+/// assert_eq!(format("1310200", None), "13102-00");
+/// assert_eq!(format("", None), "");
+///
+/// let options = FormatCepOptions { pad: Some(true) };
+/// assert_eq!(format("1310200", Some(options)), "01310-200");
+/// ```
+pub fn format(value: &str, options: Option<FormatCepOptions>) -> String {
+    let pad = options.and_then(|o| o.pad).unwrap_or(false);
+    mask::apply(&mask::only_digits(value), "00000-000", pad)
 }
 
 // OPERATIONS
@@ -688,5 +720,19 @@ mod tests {
         for state in state::list() {
             assert!(STATE_RANGES.iter().any(|(code, _, _)| *code == state.code));
         }
+    }
+
+    #[test]
+    fn test_format() {
+        assert_eq!(format("01310200", None), "01310-200");
+        assert_eq!(format("01310-200", None), "01310-200");
+        assert_eq!(format("0131020099", None), "01310-200");
+        assert_eq!(format("1310200", None), "13102-00");
+        assert_eq!(format("", None), "");
+        assert_eq!(format("abc", None), "");
+
+        let pad = || Some(FormatCepOptions { pad: Some(true) });
+        assert_eq!(format("1310200", pad()), "01310-200");
+        assert_eq!(format("", pad()), "");
     }
 }

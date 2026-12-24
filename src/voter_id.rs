@@ -3,6 +3,7 @@
 //! This module provides functions to validate, format, and generate Brazilian
 //! voter registration numbers (Título de Eleitor).
 
+use crate::mask;
 use rand::Rng;
 use regex::Regex;
 use std::collections::HashMap;
@@ -122,6 +123,8 @@ pub fn remove_symbols(value: &str) -> String {
 
 /// Formats a voter ID for display with visual spaces.
 ///
+/// See [`format()`] to format without validating, or with options.
+///
 /// # Arguments
 ///
 /// * `voter_id` - A string slice containing the voter ID to format
@@ -151,6 +154,49 @@ pub fn format_voter_id(voter_id: &str) -> Option<String> {
         &voter_id[8..10],
         &voter_id[10..12]
     ))
+}
+
+/// Options of [`format()`].
+#[derive(Debug, Clone, Default)]
+pub struct FormatVoterIdOptions {
+    /// Completes the value with zeros on the left. Default: `false`.
+    pub pad: Option<bool>,
+    /// Hides the first three digits and the check digits. Default: `false`.
+    pub obfuscate: Option<bool>,
+}
+
+/// Formats a voter ID with the mask `0000 0000 00 00`, as far as the digits go.
+///
+/// Only the structure changes: unlike [`format_voter_id`], it does not validate the
+/// value (use [`is_valid`]).
+///
+/// # Examples
+///
+/// ```
+/// use brazilian_utils::voter_id::{format, FormatVoterIdOptions};
+///
+/// assert_eq!(format("690847092828", None), "6908 4709 28 28");
+/// assert_eq!(format("47092828", None), "4709 2828");
+/// assert_eq!(format("", None), "");
+///
+/// let options = FormatVoterIdOptions { pad: Some(true), ..Default::default() };
+/// assert_eq!(format("47092828", Some(options)), "0000 4709 28 28");
+///
+/// let options = FormatVoterIdOptions { obfuscate: Some(true), ..Default::default() };
+/// assert_eq!(format("690847092828", Some(options)), "***8 4709 28 **");
+/// ```
+pub fn format(value: &str, options: Option<FormatVoterIdOptions>) -> String {
+    let options = options.unwrap_or_default();
+    let pattern = if options.obfuscate.unwrap_or(false) {
+        "***0 0000 00 **"
+    } else {
+        "0000 0000 00 00"
+    };
+    mask::apply(
+        &mask::only_digits(value),
+        pattern,
+        options.pad.unwrap_or(false),
+    )
 }
 
 /// Generates a random valid Brazilian voter registration.
@@ -713,5 +759,30 @@ mod tests {
             assert_eq!(info.federative_union, code);
             assert_eq!(info.state_code.as_deref(), (state != "ZZ").then_some(state));
         }
+    }
+
+    #[test]
+    fn test_format() {
+        assert_eq!(format("690847092828", None), "6908 4709 28 28");
+        assert_eq!(format("6908 4709 28 28", None), "6908 4709 28 28");
+        assert_eq!(format("69084709282899", None), "6908 4709 28 28");
+        assert_eq!(format("47092828", None), "4709 2828");
+        assert_eq!(format("", None), "");
+        assert_eq!(format("abc", None), "");
+
+        let pad = || {
+            Some(FormatVoterIdOptions {
+                pad: Some(true),
+                ..Default::default()
+            })
+        };
+        assert_eq!(format("47092828", pad()), "0000 4709 28 28");
+        assert_eq!(format("", pad()), "");
+
+        let hidden = Some(FormatVoterIdOptions {
+            obfuscate: Some(true),
+            ..Default::default()
+        });
+        assert_eq!(format("690847092828", hidden), "***8 4709 28 **");
     }
 }

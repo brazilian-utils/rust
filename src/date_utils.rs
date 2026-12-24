@@ -828,6 +828,111 @@ pub fn convert_to_words(value: &str) -> String {
     format!("{} de {} de {}", day_str, month_name, year_str)
 }
 
+/// Options of [`convert_to_words_with_options`].
+#[derive(Debug, Clone, Default)]
+pub struct ConvertDateToWordsOptions {
+    /// `"full"` (the default) writes the day and the year in words; `"month"`
+    /// writes only the month in words.
+    pub style: Option<String>,
+    /// Starts with the day of the week. Default: `false`.
+    pub weekday: Option<bool>,
+}
+
+/// Writes a date in Brazilian Portuguese words like [`convert_to_words`], with
+/// options.
+///
+/// Here a date must have two digits in the day and in the month and four in the
+/// year.
+///
+/// # Examples
+///
+/// ```
+/// use brazilian_utils::date_utils::{
+///     convert_to_words_with_options, ConvertDateToWordsOptions,
+/// };
+///
+/// let options = ConvertDateToWordsOptions {
+///     style: Some("month".to_string()),
+///     weekday: Some(true),
+/// };
+/// assert_eq!(
+///     convert_to_words_with_options("01/01/2024", Some(options)),
+///     "segunda-feira, 1º de janeiro de 2024"
+/// );
+/// ```
+pub fn convert_to_words_with_options(
+    value: &str,
+    options: Option<ConvertDateToWordsOptions>,
+) -> String {
+    let options = options.unwrap_or_default();
+    let date = match parse_fixed_width_date(value) {
+        Some(date) => date,
+        None => return String::new(),
+    };
+
+    let is_month_style = options.style.as_deref() == Some("month");
+    let day = match (date.day(), is_month_style) {
+        (1, true) => "1º".to_string(),
+        (1, false) => "primeiro".to_string(),
+        (day, true) => day.to_string(),
+        (day, false) => number_to_words(day.into()),
+    };
+    let year = if is_month_style {
+        date.year().to_string()
+    } else {
+        number_to_words(date.year().into())
+    };
+    let words = format!("{} de {} de {}", day, get_month_name(date.month()), year);
+
+    if options.weekday.unwrap_or(false) {
+        format!("{}, {}", get_weekday_name(date.weekday()), words)
+    } else {
+        words
+    }
+}
+
+/// Reads `dd/mm/yyyy` or `yyyy-mm-dd`, from the year 1 on.
+fn parse_fixed_width_date(value: &str) -> Option<NaiveDate> {
+    let bytes = value.as_bytes();
+    if bytes.len() != 10 {
+        return None;
+    }
+    let (separator, positions, day, month, year) = if bytes[2] == b'/' {
+        (b'/', [2, 5], 0..2, 3..5, 6..10)
+    } else {
+        (b'-', [4, 7], 8..10, 5..7, 0..4)
+    };
+    let has_layout = bytes.iter().enumerate().all(|(i, b)| {
+        if positions.contains(&i) {
+            *b == separator
+        } else {
+            b.is_ascii_digit()
+        }
+    });
+    if !has_layout {
+        return None;
+    }
+
+    let year: i32 = value[year].parse().ok()?;
+    if year < 1 {
+        return None;
+    }
+    NaiveDate::from_ymd_opt(year, value[month].parse().ok()?, value[day].parse().ok()?)
+}
+
+/// Returns the name of a day of the week in Brazilian Portuguese.
+fn get_weekday_name(weekday: Weekday) -> &'static str {
+    match weekday {
+        Weekday::Mon => "segunda-feira",
+        Weekday::Tue => "terça-feira",
+        Weekday::Wed => "quarta-feira",
+        Weekday::Thu => "quinta-feira",
+        Weekday::Fri => "sexta-feira",
+        Weekday::Sat => "sábado",
+        Weekday::Sun => "domingo",
+    }
+}
+
 /// Parses a `dd/mm/yyyy` string into its (day, month, year) parts, without
 /// validating that the date actually exists.
 fn parse_br_date(value: &str) -> Option<(u32, u32, i32)> {
@@ -1112,5 +1217,45 @@ mod tests {
         assert_eq!(difference_in_business_days(b, a, None), Some(4));
         assert_eq!(difference_in_business_days(a, b, None), Some(-4));
         assert_eq!(difference_in_business_days(a, a, None), Some(0));
+    }
+
+    #[test]
+    fn test_convert_to_words_with_options() {
+        let options = |style: &str, weekday| {
+            Some(ConvertDateToWordsOptions {
+                style: Some(style.to_string()),
+                weekday: Some(weekday),
+            })
+        };
+        let convert = convert_to_words_with_options;
+        assert_eq!(
+            convert("2024-12-25", None),
+            "vinte e cinco de dezembro de dois mil e vinte e quatro"
+        );
+        assert_eq!(
+            convert("25/12/2024", options("month", false)),
+            "25 de dezembro de 2024"
+        );
+        assert_eq!(
+            convert("01/12/2024", options("full", true)),
+            "domingo, primeiro de dezembro de dois mil e vinte e quatro"
+        );
+        assert_eq!(
+            convert("0001-01-01", options("month", false)),
+            "1º de janeiro de 1"
+        );
+        for value in [
+            "",
+            "1/1/2024",
+            "2024-1-01",
+            "31/04/2024",
+            "29/02/2023",
+            "01/01/0000",
+            "01/01-2024",
+            "2024/01/01",
+            "01/01/202é",
+        ] {
+            assert_eq!(convert(value, None), "", "{}", value);
+        }
     }
 }

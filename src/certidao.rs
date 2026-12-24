@@ -5,6 +5,8 @@
 //! registro civil das pessoas naturais), per art. 473 of the Código
 //! Nacional de Normas da Corregedoria Nacional de Justiça.
 
+use crate::mask;
+
 /// Applies a grouped mask to a digit string, as far as the digits go.
 fn apply_grouped_mask(digits: &str, group_sizes: &[usize], separators: &[&str]) -> String {
     let mut result = String::new();
@@ -66,6 +68,36 @@ fn cpf_style_check_digit(digits: &str) -> u32 {
 pub fn format(value: &str) -> String {
     let digits: String = value.chars().filter(|c| c.is_ascii_digit()).collect();
     apply_grouped_mask(&digits, &GROUP_SIZES, &[" "; 8])
+}
+
+/// Options of [`format_with_options`].
+#[derive(Debug, Clone, Default)]
+pub struct FormatCertidaoOptions {
+    /// Completes the value with zeros on the left. Default: `false`.
+    pub pad: Option<bool>,
+}
+
+/// Formats a certidão matrícula like [`format()`], with options.
+///
+/// # Examples
+///
+/// ```
+/// use brazilian_utils::certidao::{format_with_options, FormatCertidaoOptions};
+///
+/// let options = FormatCertidaoOptions { pad: Some(true) };
+/// assert_eq!(
+///     format_with_options("12321", Some(options)),
+///     "000000 00 00 0000 0 00000 000 0000123 21"
+/// );
+/// assert_eq!(format_with_options("", None), "");
+/// ```
+pub fn format_with_options(value: &str, options: Option<FormatCertidaoOptions>) -> String {
+    let pad = options.and_then(|o| o.pad).unwrap_or(false);
+    mask::apply(
+        &mask::only_digits(value),
+        "000000 00 00 0000 0 00000 000 0000000 00",
+        pad,
+    )
 }
 
 /// Book type of a certidão matrícula (the raw 1-9 code and its name).
@@ -143,6 +175,39 @@ fn clean_and_validate(value: &str) -> Option<String> {
 /// ```
 pub fn is_valid(value: &str) -> bool {
     clean_and_validate(value).is_some()
+}
+
+/// Options of [`is_valid_with_options`].
+#[derive(Debug, Clone, Default)]
+pub struct IsValidCertidaoOptions {
+    /// The types to accept, named as in [`CertidaoInfo::book_type`]. Default:
+    /// every type.
+    pub accept: Option<Vec<String>>,
+}
+
+/// Validates a certidão matrícula like [`is_valid`], with options.
+///
+/// # Examples
+///
+/// ```
+/// use brazilian_utils::certidao::{is_valid_with_options, IsValidCertidaoOptions};
+///
+/// let accept = |book_type: &str| {
+///     Some(IsValidCertidaoOptions { accept: Some(vec![book_type.to_string()]) })
+/// };
+/// let birth = "10453901552013100012021000012321";
+/// assert!(is_valid_with_options(birth, accept("birth")));
+/// assert!(!is_valid_with_options(birth, accept("death")));
+/// ```
+pub fn is_valid_with_options(value: &str, options: Option<IsValidCertidaoOptions>) -> bool {
+    let info = match get_info(value) {
+        Some(info) => info,
+        None => return false,
+    };
+    match options.and_then(|o| o.accept) {
+        Some(accept) => accept.iter().any(|t| t == info.book_type),
+        None => true,
+    }
 }
 
 /// Parses the matrícula of a certidão de registro civil into its fields;
@@ -268,5 +333,33 @@ mod tests {
             "10453901552013100012021000012321"
         );
         assert_eq!(parse(""), "");
+    }
+
+    #[test]
+    fn test_format_with_options() {
+        let pad = |pad| Some(FormatCertidaoOptions { pad: Some(pad) });
+        assert_eq!(
+            format_with_options("12321", pad(true)),
+            "000000 00 00 0000 0 00000 000 0000123 21"
+        );
+        assert_eq!(format_with_options("12321", pad(false)), format("12321"));
+        assert_eq!(format_with_options("12321", None), format("12321"));
+        assert_eq!(format_with_options("", pad(true)), "");
+        assert_eq!(format_with_options("abc", pad(true)), "");
+    }
+
+    #[test]
+    fn test_is_valid_with_options() {
+        let accept = |types: &[&str]| {
+            Some(IsValidCertidaoOptions {
+                accept: Some(types.iter().map(|t| t.to_string()).collect()),
+            })
+        };
+        let birth = "10453901552013100012021000012321";
+        assert!(is_valid_with_options(birth, None));
+        assert!(is_valid_with_options(birth, accept(&["death", "birth"])));
+        assert!(!is_valid_with_options(birth, accept(&["death"])));
+        assert!(!is_valid_with_options(birth, accept(&[])));
+        assert!(!is_valid_with_options("123", accept(&["birth"])));
     }
 }

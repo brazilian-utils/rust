@@ -1,3 +1,4 @@
+use crate::mask;
 use rand::Rng;
 use regex::Regex;
 use std::sync::OnceLock;
@@ -40,6 +41,8 @@ pub fn remove_symbols(dirty: &str) -> String {
 /// This function takes a CNPJ string as input, validates its format, and
 /// formats it with standard visual aid symbols for display purposes.
 ///
+/// See [`format()`] to format without validating, or with options.
+///
 /// # Arguments
 ///
 /// * `cnpj` - The CNPJ string to be formatted for display.
@@ -71,6 +74,52 @@ pub fn format_cnpj(cnpj: &str) -> Option<String> {
     ))
 }
 
+/// Options of [`format()`].
+#[derive(Debug, Clone, Default)]
+pub struct FormatCnpjOptions {
+    /// `1` (the default) keeps only digits; `2` also keeps letters, for the
+    /// alphanumeric CNPJ of IN RFB 2.119.
+    pub version: Option<u8>,
+    /// Completes the value with zeros on the left. Default: `false`.
+    pub pad: Option<bool>,
+    /// Hides the first two digits and the check digits. Default: `false`.
+    pub obfuscate: Option<bool>,
+}
+
+/// Formats a CNPJ with the mask `00.000.000/0000-00`, as far as the digits go.
+///
+/// Only the structure changes: unlike [`format_cnpj`], it does not validate the
+/// value (use [`is_valid`]).
+///
+/// # Examples
+///
+/// ```
+/// use brazilian_utils::cnpj::{format, FormatCnpjOptions};
+///
+/// assert_eq!(format("03560714000142", None), "03.560.714/0001-42");
+/// assert_eq!(format("3560714000142", None), "35.607.140/0014-2");
+/// assert_eq!(format("", None), "");
+///
+/// let options = FormatCnpjOptions { pad: Some(true), ..Default::default() };
+/// assert_eq!(format("3560714000142", Some(options)), "03.560.714/0001-42");
+///
+/// let options = FormatCnpjOptions { obfuscate: Some(true), ..Default::default() };
+/// assert_eq!(format("03560714000142", Some(options)), "**.560.714/0001-**");
+/// ```
+pub fn format(value: &str, options: Option<FormatCnpjOptions>) -> String {
+    let options = options.unwrap_or_default();
+    let pattern = if options.obfuscate.unwrap_or(false) {
+        "**.000.000/0000-**"
+    } else {
+        "00.000.000/0000-00"
+    };
+    mask::apply(
+        &sanitize(value, options.version),
+        pattern,
+        options.pad.unwrap_or(false),
+    )
+}
+
 /// Removes CNPJ formatting and returns the normalized value (digits only),
 /// capped to 14 characters.
 ///
@@ -96,6 +145,36 @@ pub fn parse(value: &str) -> String {
         .filter(|c| c.is_ascii_digit())
         .take(14)
         .collect()
+}
+
+/// Keeps the characters that a CNPJ of `version` can have, in upper case.
+fn sanitize(value: &str, version: Option<u8>) -> String {
+    if version == Some(2) {
+        value
+            .chars()
+            .filter(|c| c.is_ascii_alphanumeric())
+            .map(|c| c.to_ascii_uppercase())
+            .collect()
+    } else {
+        mask::only_digits(value)
+    }
+}
+
+/// Removes CNPJ formatting like [`parse`], for a given version of the CNPJ.
+///
+/// `version` is `1` (the default, digits only) or `2` (the alphanumeric format
+/// of IN RFB 2.119, which keeps letters, in upper case).
+///
+/// # Examples
+///
+/// ```
+/// use brazilian_utils::cnpj::parse_with_version;
+///
+/// assert_eq!(parse_with_version("12.abc.345/01de-35", Some(2)), "12ABC34501DE35");
+/// assert_eq!(parse_with_version("46.843.485/0001-86", None), "46843485000186");
+/// ```
+pub fn parse_with_version(value: &str, version: Option<u8>) -> String {
+    sanitize(value, version).chars().take(SIZE).collect()
 }
 
 // OPERATIONS
@@ -858,5 +937,59 @@ mod tests {
                 assert_eq!(info.root + &info.branch + &info.check_digits, cnpj);
             }
         }
+    }
+
+    #[test]
+    fn test_format() {
+        assert_eq!(format("03560714000142", None), "03.560.714/0001-42");
+        assert_eq!(format("03.560.714/0001-42", None), "03.560.714/0001-42");
+        assert_eq!(format("0356071400014299", None), "03.560.714/0001-42");
+        assert_eq!(format("3560714000142", None), "35.607.140/0014-2");
+        assert_eq!(format("", None), "");
+        assert_eq!(format("abc", None), "");
+
+        let pad = || {
+            Some(FormatCnpjOptions {
+                pad: Some(true),
+                ..Default::default()
+            })
+        };
+        assert_eq!(format("3560714000142", pad()), "03.560.714/0001-42");
+        assert_eq!(format("", pad()), "");
+
+        let hidden = Some(FormatCnpjOptions {
+            obfuscate: Some(true),
+            ..Default::default()
+        });
+        assert_eq!(format("03560714000142", hidden), "**.560.714/0001-**");
+    }
+
+    #[test]
+    fn test_format_alphanumeric() {
+        let version = |version| {
+            Some(FormatCnpjOptions {
+                version: Some(version),
+                ..Default::default()
+            })
+        };
+        assert_eq!(format("12abc34501de35", version(2)), "12.ABC.345/01DE-35");
+        assert_eq!(format("12ABC34501DE35", version(1)), "12.345.013/5");
+    }
+
+    #[test]
+    fn test_parse_with_version() {
+        assert_eq!(
+            parse_with_version("12.ABC.345/01DE-35", Some(2)),
+            "12ABC34501DE35"
+        );
+        assert_eq!(
+            parse_with_version("12abc34501de3599", Some(2)),
+            "12ABC34501DE35"
+        );
+        assert_eq!(
+            parse_with_version("12.ABC.345/01DE-35", Some(1)),
+            "123450135"
+        );
+        assert_eq!(parse_with_version("", Some(2)), "");
     }
 }
