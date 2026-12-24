@@ -428,8 +428,12 @@ fn registry() -> BTreeMap<&'static str, Adapter> {
             ))
         }),
         ("date.getHolidays", |a| {
-            let p = Fields::required(a, 0, &["year"])?;
-            list(date_utils::get_holidays(p.year()?), holiday_json)
+            let p = Fields::required(a, 0, &["year", "stateCode"])?;
+            let holidays = match p.opt_string("stateCode")? {
+                Some(state) => date_utils::get_holidays_by_state(p.year()?, &state),
+                None => date_utils::get_holidays(p.year()?),
+            };
+            list(holidays, holiday_json)
         }),
         ("date.isBusinessDay", |a| {
             let options = business_day_options(a, 1)?;
@@ -1025,10 +1029,15 @@ fn business_day_options(
     args: &[Value],
     i: usize,
 ) -> Result<Option<date_utils::BusinessDayOptions>, CallError> {
-    let o = Fields::optional(args, i, &["stateCode", "includeOptional"])?;
+    let o = Fields::optional(
+        args,
+        i,
+        &["stateCode", "includeOptional", "includeSaturday"],
+    )?;
     Ok(Some(date_utils::BusinessDayOptions {
         include_optional: o.opt("includeOptional")?,
         uf: o.opt_string("stateCode")?,
+        include_saturday: o.opt("includeSaturday")?,
     }))
 }
 
