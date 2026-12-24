@@ -219,6 +219,7 @@ cargo run --manifest-path xtask/Cargo.toml -- --from ~/Downloads municipality_ar
 - A table that did not change keeps its file as it is, `fetchedAt` included.
 - `cid10` only accepts the archive whose SHA-256 is in `xtask/src/cid10.rs`. The four `U07` codes are copied by hand from another DATASUS table.
 - `cbo` only works with `--from`, because the site asks for a reCAPTCHA, and only accepts the file whose SHA-256 is in `xtask/src/cbo.rs`.
+- CONFAZ (`cest` and `cfop`) refuses the addresses of cloud servers, and DATASUS (`cid10`) most of them: run these from a network in Brazil, or download the files and use `--from`.
 - The retired codes of `legal_natures` are copied by hand from the CONCLA correspondence tables.
 
 The other files of `src/data` do not have a generator yet; each one cites its source.
@@ -524,6 +525,7 @@ cargo run --manifest-path xtask/Cargo.toml -- --from ~/Downloads municipality_ar
 - Uma tabela que não mudou mantém o arquivo como está, inclusive o `fetchedAt`.
 - `cid10` só aceita o arquivo cujo SHA-256 está em `xtask/src/cid10.rs`. Os quatro códigos `U07` são copiados à mão de outra tabela do DATASUS.
 - `cbo` só funciona com `--from`, porque o site pede reCAPTCHA, e só aceita o arquivo cujo SHA-256 está em `xtask/src/cbo.rs`.
+- O CONFAZ (`cest` e `cfop`) recusa os endereços de servidores na nuvem, e o DATASUS (`cid10`) quase todos: rode esses de uma rede no Brasil, ou baixe os arquivos e use `--from`.
 - Os códigos extintos de `legal_natures` são copiados à mão das tabelas de correspondência da CONCLA.
 
 Os outros arquivos de `src/data` ainda não têm gerador; cada um cita sua fonte.
