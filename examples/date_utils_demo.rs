@@ -32,9 +32,7 @@ fn main() {
         if is_holiday(Some(IsHolidayParams {
             date: Some(new_year),
             uf: None
-        }))
-        .unwrap()
-        {
+        })) {
             "FERIADO"
         } else {
             "Dia comum"
@@ -47,9 +45,7 @@ fn main() {
         if is_holiday(Some(IsHolidayParams {
             date: Some(tiradentes),
             uf: None
-        }))
-        .unwrap()
-        {
+        })) {
             "FERIADO"
         } else {
             "Dia comum"
@@ -62,9 +58,7 @@ fn main() {
         if is_holiday(Some(IsHolidayParams {
             date: Some(labor_day),
             uf: None
-        }))
-        .unwrap()
-        {
+        })) {
             "FERIADO"
         } else {
             "Dia comum"
@@ -77,9 +71,7 @@ fn main() {
         if is_holiday(Some(IsHolidayParams {
             date: Some(good_friday),
             uf: None
-        }))
-        .unwrap()
-        {
+        })) {
             "FERIADO"
         } else {
             "Dia comum"
@@ -92,9 +84,7 @@ fn main() {
         if is_holiday(Some(IsHolidayParams {
             date: Some(independence),
             uf: None
-        }))
-        .unwrap()
-        {
+        })) {
             "FERIADO"
         } else {
             "Dia comum"
@@ -107,9 +97,7 @@ fn main() {
         if is_holiday(Some(IsHolidayParams {
             date: Some(christmas),
             uf: None
-        }))
-        .unwrap()
-        {
+        })) {
             "FERIADO"
         } else {
             "Dia comum"
@@ -122,9 +110,7 @@ fn main() {
         if is_holiday(Some(IsHolidayParams {
             date: Some(regular_day),
             uf: None
-        }))
-        .unwrap()
-        {
+        })) {
             "FERIADO"
         } else {
             "Dia comum"
@@ -141,9 +127,7 @@ fn main() {
         if is_holiday(Some(IsHolidayParams {
             date: Some(bahia_independence),
             uf: Some("BA".to_string())
-        }))
-        .unwrap()
-        {
+        })) {
             "FERIADO"
         } else {
             "Dia comum"
@@ -154,9 +138,7 @@ fn main() {
         if is_holiday(Some(IsHolidayParams {
             date: Some(bahia_independence),
             uf: Some("SP".to_string())
-        }))
-        .unwrap()
-        {
+        })) {
             "FERIADO"
         } else {
             "Dia comum"
@@ -170,9 +152,7 @@ fn main() {
         if is_holiday(Some(IsHolidayParams {
             date: Some(sp_revolution),
             uf: Some("SP".to_string())
-        }))
-        .unwrap()
-        {
+        })) {
             "FERIADO"
         } else {
             "Dia comum"
@@ -183,9 +163,7 @@ fn main() {
         if is_holiday(Some(IsHolidayParams {
             date: Some(sp_revolution),
             uf: Some("RJ".to_string())
-        }))
-        .unwrap()
-        {
+        })) {
             "FERIADO"
         } else {
             "Dia comum"
@@ -199,9 +177,7 @@ fn main() {
         if is_holiday(Some(IsHolidayParams {
             date: Some(black_awareness),
             uf: Some("AL".to_string())
-        }))
-        .unwrap()
-        {
+        })) {
             "FERIADO"
         } else {
             "Dia comum"
@@ -212,9 +188,7 @@ fn main() {
         if is_holiday(Some(IsHolidayParams {
             date: Some(black_awareness),
             uf: Some("SP".to_string())
-        }))
-        .unwrap()
-        {
+        })) {
             "FERIADO"
         } else {
             "Dia comum"

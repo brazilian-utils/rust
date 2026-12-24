@@ -26,6 +26,7 @@ pub mod currency;
 pub mod date_utils;
 pub mod email;
 pub mod gtin;
+mod holidays;
 pub mod iban;
 pub mod ie;
 pub mod isbn;
@@ -182,31 +183,22 @@ mod tests {
 
         // Test is_holiday for national holidays
         let new_year = NaiveDate::from_ymd_opt(2024, 1, 1).unwrap();
-        assert_eq!(
-            date_utils::is_holiday(Some(date_utils::IsHolidayParams {
-                date: Some(new_year),
-                uf: None,
-            })),
-            Some(true)
-        );
+        assert!(date_utils::is_holiday(Some(date_utils::IsHolidayParams {
+            date: Some(new_year),
+            uf: None,
+        })));
 
         let regular_day = NaiveDate::from_ymd_opt(2024, 1, 2).unwrap();
-        assert_eq!(
-            date_utils::is_holiday(Some(date_utils::IsHolidayParams {
-                date: Some(regular_day),
-                uf: None,
-            })),
-            Some(false)
-        );
+        assert!(!date_utils::is_holiday(Some(date_utils::IsHolidayParams {
+            date: Some(regular_day),
+            uf: None,
+        })));
 
         // Test is_holiday with invalid UF
-        assert_eq!(
-            date_utils::is_holiday(Some(date_utils::IsHolidayParams {
-                date: Some(new_year),
-                uf: Some("XX".to_string()),
-            })),
-            None
-        );
+        assert!(!date_utils::is_holiday(Some(date_utils::IsHolidayParams {
+            date: Some(new_year),
+            uf: Some("XX".to_string()),
+        })));
 
         // Test convert_to_words and business-day helpers
         assert_eq!(

@@ -1,4 +1,6 @@
 /// Text utilities: capitalization and accent removal.
+use crate::mask::is_space;
+use crate::state;
 use unicode_normalization::UnicodeNormalization;
 
 /// Removes diacritical marks (accents, tildes, cedillas) from a string.
@@ -30,13 +32,28 @@ pub fn remove_accents(value: &str) -> String {
         .collect()
 }
 
-/// The default prepositions/articles kept lower case between two words.
+/// The words of a proper name that stay in lower case.
 const DEFAULT_PREPOSITIONS: &[&str] = &[
-    "de", "da", "do", "das", "dos", "e", "em", "a", "o", "as", "os", "com", "para", "por",
+    "a", "ao", "aos", "à", "às", "ante", "após", "até", "com", "da", "das", "de", "do", "dos",
+    "del", "della", "den", "der", "di", "du", "e", "em", "na", "nas", "no", "nos", "num", "numa",
+    "o", "para", "pela", "pelas", "pelo", "pelos", "perante", "por", "sem", "sob", "sobre", "van",
+    "von",
 ];
 
-/// The default company designations and abbreviations kept upper case.
-const DEFAULT_UPPERCASE_WORDS: &[&str] = &["ltda", "me", "epp", "mei", "eireli", "cnpj", "cpf"];
+/// The abbreviations of the types of company.
+const COMPANY_DESIGNATIONS: &[&str] = &[
+    "CIA", "EIRELI", "EPP", "LTDA", "ME", "MEI", "S.A", "S.A.", "S.S.", "S/A", "S/S", "SCP",
+];
+
+const DOCUMENT_ABBREVIATIONS: &[&str] = &["CEP", "CNPJ", "CPF", "RG", "UF"];
+
+/// The Roman numerals up to 39 that are not a word or a syllable of a name ("vi",
+/// "di").
+const ROMAN_NUMERALS: &[&str] = &[
+    "II", "III", "IV", "VII", "VIII", "IX", "XI", "XII", "XIII", "XIV", "XV", "XVI", "XVII",
+    "XVIII", "XIX", "XX", "XXI", "XXII", "XXIII", "XXIV", "XXV", "XXVI", "XXVII", "XXVIII", "XXIX",
+    "XXX", "XXXI", "XXXII", "XXXIII", "XXXIV", "XXXV", "XXXVI", "XXXVII", "XXXVIII", "XXXIX",
+];
 
 /// Options for [`capitalize`].
 #[derive(Debug, Clone, Default)]
@@ -47,83 +64,126 @@ pub struct CapitalizeOptions {
     pub uppercase_words: Option<Vec<String>>,
 }
 
-fn is_roman_numeral(word: &str) -> bool {
-    !word.is_empty()
-        && word
-            .chars()
-            .all(|c| matches!(c, 'i' | 'v' | 'x' | 'l' | 'c' | 'd' | 'm'))
+fn is_apostrophe(c: char) -> bool {
+    matches!(c, '\'' | '’' | '‘')
 }
 
-enum Segment {
-    Word(String),
-    Sep(String),
+/// What separates two words and may be inside a name (`Mogi-Guaçu`, `d'Oeste`).
+fn is_joiner(c: char) -> bool {
+    matches!(c, '-' | '/') || is_apostrophe(c)
 }
 
-/// Collapses runs of whitespace into a single space and trims the ends.
-fn collapse_whitespace(s: &str) -> String {
-    let mut result = String::new();
-    let mut last_was_space = false;
-    for c in s.trim().chars() {
-        if c.is_whitespace() {
-            if !last_was_space {
-                result.push(' ');
-            }
-            last_was_space = true;
+fn is_punctuation(c: char) -> bool {
+    is_joiner(c) || "(){}[]\"“”:;,".contains(c)
+}
+
+fn starts_with(token: Option<&str>, matches: fn(char) -> bool) -> bool {
+    token.is_some_and(|token| token.starts_with(matches))
+}
+
+/// Splits a value into words, runs of whitespace and punctuation marks.
+fn tokenize(value: &str) -> Vec<&str> {
+    let mut tokens = Vec::new();
+    let mut rest = value;
+    while let Some(first) = rest.chars().next() {
+        let end = if is_punctuation(first) {
+            Some(first.len_utf8())
+        } else if is_space(first) {
+            rest.find(|c| !is_space(c))
         } else {
-            result.push(c);
-            last_was_space = false;
-        }
+            rest.find(|c| is_space(c) || is_punctuation(c))
+        };
+        let (token, remaining) = rest.split_at(end.unwrap_or(rest.len()));
+        tokens.push(token);
+        rest = remaining;
     }
-    result
+    tokens
 }
 
-/// Splits a string into alternating word / separator segments. A "word" is
-/// a maximal run of alphanumeric characters; everything else (whitespace,
-/// `-`, `/`, apostrophes, punctuation) is a separator segment.
-fn segment(s: &str) -> Vec<Segment> {
-    let mut segments = Vec::new();
-    let mut current = String::new();
-    let mut current_is_word: Option<bool> = None;
+fn is_word(token: &str) -> bool {
+    !token.starts_with(|c| is_space(c) || is_punctuation(c))
+}
 
-    for c in s.chars() {
-        let is_word = c.is_alphanumeric();
-        match current_is_word {
-            Some(w) if w == is_word => current.push(c),
-            _ => {
-                if !current.is_empty() {
-                    segments.push(if current_is_word.unwrap() {
-                        Segment::Word(std::mem::take(&mut current))
-                    } else {
-                        Segment::Sep(std::mem::take(&mut current))
-                    });
-                }
-                current.push(c);
-                current_is_word = Some(is_word);
+/// The word after a token, with the second half of a designation such as `S/A`.
+struct Next {
+    /// Only spaces, hyphens, slashes and apostrophes come before the word.
+    is_joined: bool,
+    /// In upper case; empty when no word follows.
+    designation: String,
+}
+
+fn look_ahead(following: &[&str]) -> Next {
+    let position = match following.iter().position(|token| is_word(token)) {
+        Some(position) => position,
+        None => {
+            return Next {
+                is_joined: false,
+                designation: String::new(),
             }
         }
-    }
-    if !current.is_empty() {
-        segments.push(if current_is_word.unwrap() {
-            Segment::Word(current)
-        } else {
-            Segment::Sep(current)
-        });
+    };
+
+    let is_joined = following[..position]
+        .iter()
+        .all(|token| token.starts_with(|c| is_space(c) || is_joiner(c)));
+    let mut designation = following[position].to_uppercase();
+    let after = &following[position + 1..];
+    if after.first() == Some(&"/") {
+        let end = after.iter().position(|token| is_word(token));
+        let end = end.map_or(after.len(), |end| end + 1);
+        designation += &after[..end].concat().to_uppercase();
     }
 
-    segments
+    Next {
+        is_joined,
+        designation,
+    }
+}
+
+/// Whether the state code is where an address has it: after a slash or, as the last
+/// word, after a spaced dash or a comma.
+fn is_state_code_position(output: &[String], next: &Next) -> bool {
+    if output.last().is_some_and(|token| token == "/") {
+        return true;
+    }
+    let written = output.concat();
+    next.designation.is_empty()
+        && [" - ", " – ", ", "]
+            .iter()
+            .any(|separator| written.ends_with(separator))
+}
+
+/// Puts the first letter in upper case and the others in lower case. A letter whose
+/// upper case is more than one letter ("ß") stays as it is.
+fn capitalize_word(word: &str) -> String {
+    let mut chars = word.chars();
+    let first = match chars.next() {
+        Some(first) => first,
+        None => return String::new(),
+    };
+    let mut upper = first.to_uppercase();
+    let head = match (upper.next(), upper.next()) {
+        (Some(upper), None) => upper,
+        _ => first,
+    };
+    format!("{head}{}", chars.as_str().to_lowercase())
 }
 
 /// Capitalizes the first letter of each word the way a Brazilian name,
 /// company name or address is written.
 ///
-/// Prepositions and articles (`de`, `da`, `do`, `e`, …) stay lower case
-/// between two words; company designations and abbreviations (`LTDA`,
-/// `ME`, `CNPJ`, …) and Roman numerals are upper-cased. `options` can
-/// replace either list.
+/// Prepositions and articles (`de`, `da`, `do`, `e`, …) stay in lower case, except as
+/// the first word and before punctuation or the end. Company designations (`LTDA`,
+/// `S/A`, …), document abbreviations (`CNPJ`, …) and Roman numerals up to 39 go to
+/// upper case, `ME` only where it can be the designation. `options` can replace
+/// either list; the words of both are compared ignoring case.
 ///
-/// Words split at whitespace, `-`, `/`, apostrophes and adjoining
-/// punctuation; whitespace runs collapse into one space. A lower-case word
-/// that is first, last or followed by punctuation keeps its capital.
+/// A state code goes to upper case after a slash (`Santana/RS`) and, as the last word,
+/// after a spaced dash or a comma. The `d` of `d'Oeste` and the `s` of `Bob's` stay in
+/// lower case.
+///
+/// Words split at whitespace, hyphens, slashes, apostrophes and punctuation;
+/// whitespace runs collapse into one space.
 ///
 /// # Examples
 ///
@@ -133,77 +193,81 @@ fn segment(s: &str) -> Vec<Segment> {
 /// assert_eq!(capitalize("esponja vegetal", None), "Esponja Vegetal");
 /// assert_eq!(capitalize("fulano de tal", None), "Fulano de Tal");
 /// assert_eq!(capitalize("empresa ltda", None), "Empresa LTDA");
+/// assert_eq!(capitalize("santa bárbara d'oeste/sp", None), "Santa Bárbara d'Oeste/SP");
 /// ```
 pub fn capitalize(value: &str, options: Option<CapitalizeOptions>) -> String {
-    let opts = options.unwrap_or_default();
-    let prepositions: Vec<String> = opts
-        .prepositions
-        .unwrap_or_else(|| DEFAULT_PREPOSITIONS.iter().map(|s| s.to_string()).collect());
-    let uppercase_words: Vec<String> = opts.uppercase_words.unwrap_or_else(|| {
-        DEFAULT_UPPERCASE_WORDS
+    let options = options.unwrap_or_default();
+    let prepositions: Vec<String> = match options.prepositions {
+        Some(words) => words.iter().map(|word| word.to_lowercase()).collect(),
+        None => DEFAULT_PREPOSITIONS.iter().map(|w| w.to_string()).collect(),
+    };
+    let uppercase_words: Vec<String> = match options.uppercase_words {
+        Some(words) => words.iter().map(|word| word.to_uppercase()).collect(),
+        None => [COMPANY_DESIGNATIONS, DOCUMENT_ABBREVIATIONS, ROMAN_NUMERALS]
             .iter()
-            .map(|s| s.to_string())
-            .collect()
-    });
+            .flat_map(|words| words.iter().map(|word| word.to_string()))
+            .collect(),
+    };
 
-    let collapsed = collapse_whitespace(value);
-    if collapsed.is_empty() {
-        return String::new();
-    }
+    let tokens = tokenize(value.trim_matches(is_space));
+    let mut output: Vec<String> = Vec::new();
+    let mut is_first_word = true;
 
-    let segments = segment(&collapsed);
-    let word_indices: Vec<usize> = segments
-        .iter()
-        .enumerate()
-        .filter_map(|(i, s)| matches!(s, Segment::Word(_)).then_some(i))
-        .collect();
-
-    if word_indices.is_empty() {
-        return collapsed;
-    }
-
-    let first_word_idx = *word_indices.first().unwrap();
-    let last_word_idx = *word_indices.last().unwrap();
-
-    let mut result = String::new();
-    for (i, seg) in segments.iter().enumerate() {
-        match seg {
-            Segment::Sep(s) => result.push_str(s),
-            Segment::Word(w) => {
-                let lower = w.to_lowercase();
-
-                let followed_by_punct = matches!(
-                    segments.get(i + 1),
-                    Some(Segment::Sep(s)) if s.chars().any(|c| !c.is_whitespace())
-                );
-
-                let is_first = i == first_word_idx;
-                let is_last = i == last_word_idx;
-
-                if uppercase_words
-                    .iter()
-                    .any(|u| u.eq_ignore_ascii_case(&lower))
-                    || is_roman_numeral(&lower)
-                {
-                    result.push_str(&lower.to_uppercase());
-                } else if prepositions.iter().any(|p| p.eq_ignore_ascii_case(&lower))
-                    && !is_first
-                    && !is_last
-                    && !followed_by_punct
-                {
-                    result.push_str(&lower);
-                } else {
-                    let mut chars = lower.chars();
-                    if let Some(f) = chars.next() {
-                        result.extend(f.to_uppercase());
-                        result.push_str(chars.as_str());
-                    }
-                }
-            }
+    for (i, token) in tokens.iter().copied().enumerate() {
+        if token.starts_with(is_space) {
+            output.push(" ".to_string());
+            continue;
         }
+        if token.starts_with(is_punctuation) {
+            output.push(token.to_string());
+            continue;
+        }
+
+        let previous = i.checked_sub(1).map(|i| tokens[i]);
+        let next = look_ahead(&tokens[i + 1..]);
+        let lower = token.to_lowercase();
+        let upper = token.to_uppercase();
+
+        // The second half of "S/A" also changes the first one.
+        let half = output.len().saturating_sub(2);
+        let designation = (output[half..].concat() + &upper).to_uppercase();
+        if designation != upper && uppercase_words.contains(&designation) {
+            output.truncate(half);
+            output.push(designation);
+            is_first_word = false;
+            continue;
+        }
+
+        let is_possessive =
+            lower.encode_utf16().count() == 1 && starts_with(previous, is_apostrophe);
+        let is_elided_particle = lower == "d"
+            && starts_with(tokens.get(i + 1).copied(), is_apostrophe)
+            && tokens.get(i + 2).copied().is_some_and(is_word);
+        let is_preposition = !is_first_word && next.is_joined && prepositions.contains(&lower);
+        // "me" is a pronoun, unless it ends the name of a company.
+        let is_uppercase_position = || {
+            upper != "ME"
+                || !starts_with(previous, |c| c != '/' && is_joiner(c))
+                    && (next.designation.is_empty()
+                        || next.is_joined
+                            && COMPANY_DESIGNATIONS.contains(&next.designation.as_str())
+                            && uppercase_words.contains(&next.designation))
+        };
+
+        let word = if is_possessive || is_elided_particle || is_preposition {
+            lower
+        } else if (uppercase_words.contains(&upper) && is_uppercase_position())
+            || (state::get_name_by_code(&upper).is_some() && is_state_code_position(&output, &next))
+        {
+            upper
+        } else {
+            capitalize_word(token)
+        };
+        output.push(word);
+        is_first_word = false;
     }
 
-    result
+    output.concat()
 }
 
 #[cfg(test)]
@@ -226,6 +290,39 @@ mod tests {
     #[test]
     fn test_capitalize_company_designation() {
         assert_eq!(capitalize("empresa ltda", None), "Empresa LTDA");
+        assert_eq!(capitalize("casa de carnes s/a", None), "Casa de Carnes S/A");
+        assert_eq!(capitalize("fulano comércio me", None), "Fulano Comércio ME");
+        assert_eq!(capitalize("fulano me ltda", None), "Fulano ME LTDA");
+        assert_eq!(capitalize("diga-me a verdade", None), "Diga-Me a Verdade");
+    }
+
+    #[test]
+    fn test_capitalize_state_code() {
+        assert_eq!(capitalize("santana/rs", None), "Santana/RS");
+        assert_eq!(capitalize("brasília - df", None), "Brasília - DF");
+        assert_eq!(capitalize("rs - centro", None), "Rs - Centro");
+    }
+
+    #[test]
+    fn test_capitalize_particles_and_numerals() {
+        assert_eq!(
+            capitalize("santa bárbara D'OESTE", None),
+            "Santa Bárbara d'Oeste"
+        );
+        assert_eq!(capitalize("BOB'S", None), "Bob's");
+        assert_eq!(capitalize("rua xv de novembro", None), "Rua XV de Novembro");
+        assert_eq!(capitalize("eu vi maria", None), "Eu Vi Maria");
+        assert_eq!(capitalize("rua a, 100", None), "Rua A, 100");
+        assert_eq!(capitalize("ßa straße", None), "ßa Straße");
+    }
+
+    #[test]
+    fn test_capitalize_options() {
+        let options = CapitalizeOptions {
+            uppercase_words: Some(vec!["sp".to_string()]),
+            prepositions: Some(Vec::new()),
+        };
+        assert_eq!(capitalize("ltda de sp", Some(options)), "Ltda De SP");
     }
 
     #[test]
