@@ -3,6 +3,7 @@
 //! This module provides functions to validate and generate Brazilian vehicle
 //! registration numbers (RENAVAM).
 
+use crate::mask;
 use rand::Rng;
 
 /// Weights used for RENAVAM check digit calculation.
@@ -61,13 +62,14 @@ pub fn calculate_checksum(base_renavam: &str) -> u32 {
 /// Validates a Brazilian RENAVAM number.
 ///
 /// A valid RENAVAM must:
-/// - Contain exactly 11 digits
+/// - Contain exactly 11 digits, or the 9 of the older numbers
 /// - Not have all digits the same
 /// - Have a valid check digit (last digit)
 ///
 /// # Arguments
 ///
-/// * `renavam` - A string slice containing the RENAVAM to validate
+/// * `renavam` - A string slice containing the RENAVAM to validate. White space,
+///   `.`, `-` and `/` are ignored.
 ///
 /// # Returns
 ///
@@ -79,35 +81,23 @@ pub fn calculate_checksum(base_renavam: &str) -> u32 {
 /// use brazilian_utils::renavam::is_valid;
 ///
 /// assert_eq!(is_valid("86769597308"), true);
+/// assert_eq!(is_valid("8676959730-8"), true);
 /// assert_eq!(is_valid("12345678901"), false);
 /// assert_eq!(is_valid("11111111111"), false);
 /// ```
 pub fn is_valid(renavam: &str) -> bool {
-    // Must be exactly 11 digits
-    if renavam.len() != 11 {
+    let digits = mask::strip_separators(renavam);
+    if !matches!(digits.len(), 9 | 11) || !digits.bytes().all(|b| b.is_ascii_digit()) {
         return false;
     }
 
-    // Must contain only digits
-    if !renavam.chars().all(|c| c.is_ascii_digit()) {
+    // The older numbers have 9 digits, without the zeros on the left.
+    let digits = format!("{:0>11}", digits);
+    if mask::is_repeated(&digits) {
         return false;
     }
 
-    // Cannot have all digits the same
-    let first_char = renavam.chars().next().unwrap();
-    if renavam.chars().all(|c| c == first_char) {
-        return false;
-    }
-
-    // Validate check digit
-    let base = &renavam[..10];
-    let check_digit = renavam.chars().nth(10).and_then(|c| c.to_digit(10));
-
-    if let Some(digit) = check_digit {
-        calculate_checksum(base) == digit
-    } else {
-        false
-    }
+    digits[10..].parse() == Ok(calculate_checksum(&digits[..10]))
 }
 
 /// Generates a valid random RENAVAM number.
@@ -212,5 +202,17 @@ mod tests {
         assert_eq!(calculate_checksum("123"), 0);
         assert_eq!(calculate_checksum("12345678901"), 0);
         assert_eq!(calculate_checksum(""), 0);
+    }
+
+    #[test]
+    fn test_is_valid_with_9_digits_and_separators() {
+        assert!(is_valid("8676959730-8"));
+        assert!(is_valid(&format!(
+            "12345678{}",
+            calculate_checksum("0012345678")
+        )));
+        assert!(!is_valid("12345678"));
+        assert!(!is_valid("0000000000"));
+        assert!(!is_valid("8676959730_8"));
     }
 }

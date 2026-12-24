@@ -102,7 +102,8 @@ pub fn format_with_options(value: &str, options: Option<FormatCaepfOptions>) -> 
 /// Validates a CAEPF number: 14 digits, the 9-digit CPF base of the holder,
 /// a 3-digit sequence and 2 check digits.
 ///
-/// A base whose 9 CPF digits are all the same is rejected.
+/// A base whose 12 digits are all the same is rejected. White space, `.`, `-` and
+/// `/` are accepted between the printed groups.
 ///
 /// # Examples
 ///
@@ -114,28 +115,17 @@ pub fn format_with_options(value: &str, options: Option<FormatCaepfOptions>) -> 
 /// assert!(!is_valid("29311861000185"));
 /// ```
 pub fn is_valid(value: &str) -> bool {
-    let cleaned: String = value
-        .chars()
-        .filter(|c| !c.is_whitespace() && *c != '.' && *c != '/' && *c != '-')
-        .collect();
+    let digits = match mask::digit_groups(value, &[3, 3, 3, 3, 2]) {
+        Some(digits) => digits,
+        None => return false,
+    };
 
-    if cleaned.len() != 14 || !cleaned.chars().all(|c| c.is_ascii_digit()) {
+    let (base, ending) = digits.split_at(12);
+    if mask::is_repeated(base) {
         return false;
     }
 
-    let cpf_base = &cleaned[0..9];
-    if cpf_base
-        .chars()
-        .all(|c| c == cpf_base.chars().next().unwrap())
-    {
-        return false;
-    }
-
-    let base12 = &cleaned[0..12];
-    let expected = check_digits(base12);
-    let actual: Option<u32> = cleaned[12..14].parse().ok();
-
-    actual == Some(expected)
+    ending.parse() == Ok(check_digits(base))
 }
 
 /// Removes CAEPF formatting and keeps only digits, capped to 14 digits.
@@ -205,5 +195,12 @@ mod tests {
         );
         assert_eq!(format_with_options("", pad(true)), "");
         assert_eq!(format_with_options("abc", pad(true)), "");
+    }
+
+    #[test]
+    fn test_is_valid_checks_the_groups() {
+        assert!(is_valid(" 293 118 610 001-84 "));
+        assert!(!is_valid("2931.18610.001-84"));
+        assert!(!is_valid("11111111111112"));
     }
 }

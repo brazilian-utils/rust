@@ -1,4 +1,4 @@
-//! The mask rule that the formatters with options share.
+//! The mask rules that the validators and the formatters share.
 
 /// Keeps only the digits `0` to `9` of `value`.
 pub(crate) fn only_digits(value: &str) -> String {
@@ -6,13 +6,83 @@ pub(crate) fn only_digits(value: &str) -> String {
 }
 
 /// Whether `c` is white space, as JavaScript's `\s` sees it.
-fn is_space(c: char) -> bool {
+pub(crate) fn is_space(c: char) -> bool {
     c == '\u{feff}' || (c.is_whitespace() && c != '\u{85}')
 }
 
 /// Removes the white space around `value`, as JavaScript's `trim` does.
 pub(crate) fn trim(value: &str) -> &str {
     value.trim_matches(is_space)
+}
+
+/// Whether `c` is one of the separators of the printed masks: white space, `.`,
+/// `-` or `/`.
+pub(crate) fn is_separator(c: char) -> bool {
+    is_space(c) || matches!(c, '.' | '-' | '/')
+}
+
+/// Removes the separators, wherever they are, and keeps everything else.
+pub(crate) fn strip_separators(value: &str) -> String {
+    value.chars().filter(|c| !is_separator(*c)).collect()
+}
+
+/// Keeps only the ASCII letters and digits of `value`, in upper case.
+pub(crate) fn only_alphanumerics(value: &str) -> String {
+    value
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric())
+        .map(|c| c.to_ascii_uppercase())
+        .collect()
+}
+
+/// Whether `value` is one character repeated.
+pub(crate) fn is_repeated(value: &str) -> bool {
+    let mut characters = value.chars();
+    match characters.next() {
+        Some(first) => characters.all(|c| c == first),
+        None => false,
+    }
+}
+
+/// Reads characters printed in groups of the given sizes, in upper case.
+///
+/// Any run of separators may stand between two groups, and white space may
+/// surround the value. Gives `None` when a separator splits a group, when the
+/// length differs, or when a character is not an ASCII letter or digit.
+pub(crate) fn groups(value: &str, sizes: &[usize]) -> Option<String> {
+    let mut ends = sizes.iter().scan(0, |end, size| {
+        *end += size;
+        Some(*end)
+    });
+    let mut end = ends.next()?;
+    let mut read = String::new();
+    let mut after_separator = false;
+
+    for c in value.trim_matches(is_space).chars() {
+        if is_separator(c) {
+            if read.len() != end {
+                return None;
+            }
+            after_separator = true;
+            continue;
+        }
+        if !c.is_ascii_alphanumeric() {
+            return None;
+        }
+        if read.len() == end {
+            end = ends.next()?;
+        }
+        after_separator = false;
+        read.push(c.to_ascii_uppercase());
+    }
+
+    let is_complete = read.len() == end && ends.next().is_none() && !after_separator;
+    is_complete.then_some(read)
+}
+
+/// Like [`groups`], for a value made only of digits.
+pub(crate) fn digit_groups(value: &str, sizes: &[usize]) -> Option<String> {
+    groups(value, sizes).filter(|read| read.bytes().all(|b| b.is_ascii_digit()))
 }
 
 /// Writes `value` into `pattern`, as far as the characters go.
@@ -86,5 +156,31 @@ mod tests {
             "***.456.789-**"
         );
         assert_eq!(apply("123", "***.000.000-**", false), "***");
+    }
+
+    #[test]
+    fn test_groups_accept_separators_only_between_groups() {
+        let read = |value| digit_groups(value, &[3, 2]);
+        assert_eq!(read("12345"), Some("12345".to_string()));
+        assert_eq!(read(" 123 .-/ 45\n"), Some("12345".to_string()));
+        assert_eq!(read("12-345"), None);
+        assert_eq!(read("-12345"), None);
+        assert_eq!(read("12345-"), None);
+        assert_eq!(read("123-"), None);
+        assert_eq!(read("1234"), None);
+        assert_eq!(read("123456"), None);
+        assert_eq!(read("123_45"), None);
+        assert_eq!(read("123a5"), None);
+        assert_eq!(read(""), None);
+        assert_eq!(groups("ab1.2c", &[3, 2]), Some("AB12C".to_string()));
+    }
+
+    #[test]
+    fn test_separators_and_repetition() {
+        assert_eq!(strip_separators(" 1.2-3/4\u{a0}_a"), "1234_a");
+        assert_eq!(only_alphanumerics("ab-1ç2"), "AB12");
+        assert!(is_repeated("111"));
+        assert!(!is_repeated("112"));
+        assert!(!is_repeated(""));
     }
 }

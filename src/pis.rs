@@ -64,7 +64,8 @@ pub fn checksum(base_pis: &str) -> u32 {
 ///
 /// # Arguments
 ///
-/// * `pis` - PIS number as a string of proper length.
+/// * `pis` - PIS number, with or without the mask. White space, `.`, `-`, `/`,
+///   `,`, `*` and parentheses are ignored; any other character makes it invalid.
 ///
 /// # Returns
 ///
@@ -76,32 +77,29 @@ pub fn checksum(base_pis: &str) -> u32 {
 /// use brazilian_utils::pis::is_valid;
 ///
 /// assert!(is_valid("12345678900"));
-/// assert!(is_valid("98765432103"));
+/// assert!(is_valid("987.65432.10-3"));
 /// assert!(!is_valid("12345678901"));
 /// assert!(!is_valid("123"));
 /// ```
 pub fn is_valid(pis: &str) -> bool {
-    if pis.len() != 11 {
+    let is_allowed = |c: char| {
+        c.is_ascii_digit()
+            || mask::is_space(c)
+            || matches!(c, '(' | ')' | '.' | ',' | '*' | '/' | '-')
+    };
+    if !pis.chars().all(is_allowed) {
         return false;
     }
 
-    if !pis.chars().all(|c| c.is_ascii_digit()) {
-        return false;
-    }
+    let digits = mask::only_digits(pis);
 
     // A PIS made of one repeated digit is never valid, even when the check
     // digit happens to match (same rule as CPF/CNPJ).
-    if pis.chars().all(|c| c == pis.chars().next().unwrap()) {
+    if digits.len() != 11 || mask::is_repeated(&digits) {
         return false;
     }
 
-    let expected_check_digit = checksum(&pis[..10]);
-    let actual_check_digit = pis.chars().nth(10).and_then(|c| c.to_digit(10));
-
-    match actual_check_digit {
-        Some(digit) => digit == expected_check_digit,
-        None => false,
-    }
+    digits[10..].parse() == Ok(checksum(&digits[..10]))
 }
 
 /// Format a valid PIS string with standard visual aid symbols.
@@ -130,7 +128,7 @@ pub fn is_valid(pis: &str) -> bool {
 /// assert_eq!(format_pis("123"), None);
 /// ```
 pub fn format_pis(pis: &str) -> Option<String> {
-    if !is_valid(pis) {
+    if pis.len() != 11 || !is_valid(pis) {
         return None;
     }
 
@@ -207,10 +205,12 @@ pub fn format(value: &str, options: Option<FormatPisOptions>) -> String {
 /// ```
 pub fn generate() -> String {
     let mut rng = rand::thread_rng();
-    let base = format!("{:010}", rng.gen_range(0..10000000000u64));
-    let check_digit = checksum(&base);
-
-    format!("{}{}", base, check_digit)
+    loop {
+        let base = format!("{:010}", rng.gen_range(0..10000000000u64));
+        if !mask::is_repeated(&base) {
+            return format!("{}{}", base, checksum(&base));
+        }
+    }
 }
 
 /// Removes PIS formatting and keeps only digits, capped to 11 digits.
@@ -374,5 +374,14 @@ mod tests {
             ..Default::default()
         });
         assert_eq!(format("12345678900", hidden), "***.45678.90-*");
+    }
+
+    #[test]
+    fn test_is_valid_with_mask() {
+        assert!(is_valid("987.65432.10-3"));
+        assert!(is_valid("(987) 65432,10*3"));
+        assert!(!is_valid("987_65432103"));
+        assert!(!is_valid("98765432103a"));
+        assert_eq!(format_pis("987.65432.10-3"), None);
     }
 }

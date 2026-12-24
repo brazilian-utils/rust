@@ -5,7 +5,7 @@ use crate::mask;
 /// The CNO registers a construction work with the Receita Federal; it
 /// replaced the CEI for construction works and kept the same numbering and
 /// check-digit algorithm (see [`crate::cei`]).
-use crate::cei::checksum;
+use crate::cei;
 
 /// Applies a grouped mask to a digit string, as far as the digits go.
 fn apply_grouped_mask(digits: &str, group_sizes: &[usize], separators: &[&str]) -> String {
@@ -84,27 +84,8 @@ pub fn format_with_options(value: &str, options: Option<FormatCnoOptions>) -> St
 /// assert!(!is_valid("110840168063"));
 /// ```
 pub fn is_valid(value: &str) -> bool {
-    let cleaned: String = value
-        .chars()
-        .filter(|c| !c.is_whitespace() && *c != '.' && *c != '/' && *c != '-')
-        .collect();
-
-    if cleaned.len() != 12 || !cleaned.chars().all(|c| c.is_ascii_digit()) {
-        return false;
-    }
-
-    if cleaned
-        .chars()
-        .all(|c| c == cleaned.chars().next().unwrap())
-    {
-        return false;
-    }
-
-    let base = &cleaned[0..11];
-    let expected = checksum(base);
-    let actual = cleaned.chars().nth(11).and_then(|c| c.to_digit(10));
-
-    actual == Some(expected)
+    // Same number of the former CEI.
+    cei::is_valid(value)
 }
 
 /// Removes CNO formatting and keeps only digits, capped to 12 digits.

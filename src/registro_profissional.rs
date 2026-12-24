@@ -2,9 +2,10 @@
 /// utilities.
 ///
 /// Checks the *structure* of a professional council registration number —
-/// digit count and UF only, never a check digit (none of these councils
-/// publish one).
-use regex::Regex;
+/// digit count, UF and category only, never a check digit (none of these
+/// councils publish one). The separators are optional.
+use crate::mask;
+use regex::{Captures, Regex};
 
 const VALID_UFS: &[&str] = &[
     "AC", "AL", "AP", "AM", "BA", "CE", "DF", "ES", "GO", "MA", "MT", "MS", "MG", "PA", "PB", "PR",
@@ -16,63 +17,80 @@ const VALID_UFS: &[&str] = &[
 pub struct IsValidRegistroProfissionalParams {
     /// The registration number to validate.
     pub value: String,
-    /// The council: `"OAB"`, `"CRM"`, `"CRO"`, `"CRP"` or `"CRC"`
-    /// (case-insensitive).
+    /// The council: `"OAB"`, `"CRM"`, `"CRO"`, `"CRP"` or `"CRC"`,
+    /// in upper case.
     pub council: String,
     /// The expected state (UF), when known. Ignored for CRP.
     pub state: Option<String>,
 }
 
+/// The CRO categories, each with the endings that it accepts.
+const CRO_CATEGORIES: &[(&str, &[&str])] = &[
+    ("", &["IS", "R"]),
+    ("TPD", &["IS", "R"]),
+    ("TSB", &["IS"]),
+    ("ASB", &["IS"]),
+    ("APD", &["IS"]),
+    ("CLM", &[]),
+    ("CLF", &[]),
+    ("LPM", &[]),
+    ("LPF", &[]),
+    ("PV", &[]),
+    ("T", &[]),
+];
+
+/// Matches the whole `value` against `pattern`.
+fn captures<'v>(pattern: &str, value: &'v str) -> Option<Captures<'v>> {
+    Regex::new(pattern)
+        .expect("Invalid registro profissional regex")
+        .captures(value)
+}
+
 fn matches_state(uf: &str, expected: Option<&str>) -> bool {
-    if !VALID_UFS.contains(&uf.to_uppercase().as_str()) {
-        return false;
+    VALID_UFS.contains(&uf) && expected.map_or(true, |state| state == uf)
+}
+
+/// OAB and CRM: 4 to 6 digits plus the UF (`123456/SP`, `123.456-SP`).
+fn validate_oab_or_crm(value: &str, state: Option<&str>) -> Option<bool> {
+    let caps = captures(r"^[0-9]{4,6}([A-Z]{2})$", value)?;
+    Some(matches_state(&caps[1], state))
+}
+
+/// CRO: 3 to 6 digits plus the UF (`12345/SP`), or the printed form with the
+/// category (`CRO-SP-TPD 1234-IS`).
+fn validate_cro(value: &str, state: Option<&str>) -> Option<bool> {
+    if let Some(caps) = captures(r"^[0-9]{3,6}([A-Z]{2})$", value) {
+        return Some(matches_state(&caps[1], state));
     }
-    match expected {
-        Some(state) => uf.eq_ignore_ascii_case(state),
+
+    let caps = captures(r"^CRO([A-Z]{2})([A-Z]{1,3})?[0-9]{3,6}(IS|R)?$", value)?;
+    let category = caps.get(2).map_or("", |category| category.as_str());
+    let (_, endings) = CRO_CATEGORIES.iter().find(|(name, _)| *name == category)?;
+    let is_ending_known = match caps.get(3) {
+        Some(ending) => endings.contains(&ending.as_str()),
         None => true,
-    }
-}
-
-/// OAB and CRM: 4 to 6 digits plus the UF (`123456/SP`, `123456-SP`).
-fn validate_oab_or_crm(value: &str, state: Option<&str>) -> bool {
-    let re = Regex::new(r"^(\d{4,6})[/-]([A-Za-z]{2})$").unwrap();
-    match re.captures(value) {
-        Some(caps) => matches_state(&caps[2], state),
-        None => false,
-    }
-}
-
-/// CRO: 3 to 6 digits plus the UF.
-fn validate_cro(value: &str, state: Option<&str>) -> bool {
-    let re = Regex::new(r"^(\d{3,6})[/-]([A-Za-z]{2})$").unwrap();
-    match re.captures(value) {
-        Some(caps) => matches_state(&caps[2], state),
-        None => false,
-    }
+    };
+    Some(is_ending_known && matches_state(&caps[1], state))
 }
 
 /// CRP: a 2-digit regional code (`01` to `24`) plus 4 to 6 digits
 /// (`06/12345`); the expected state is ignored.
-fn validate_crp(value: &str) -> bool {
-    let re = Regex::new(r"^(\d{2})[/-](\d{4,6})$").unwrap();
-    match re.captures(value) {
-        Some(caps) => {
-            let region: u32 = caps[1].parse().unwrap_or(0);
-            (1..=24).contains(&region)
-        }
-        None => false,
-    }
+fn validate_crp(value: &str) -> Option<bool> {
+    let caps = captures(r"^([0-9]{2})[0-9]{4,6}$", value)?;
+    let region: u32 = caps[1].parse().ok()?;
+    Some((1..=24).contains(&region))
 }
 
 /// CRC: UF, 6 digits, registration type (`O` or `P`) and a digit
 /// (`SP-123456/O-3`), optionally a transfer suffix (`T-MG` or `S-MG`); the
 /// expected state matches the originating UF.
-fn validate_crc(value: &str, state: Option<&str>) -> bool {
-    let re = Regex::new(r"^([A-Za-z]{2})-(\d{6})/([OPop])-(\d)(-[TSts]-[A-Za-z]{2})?$").unwrap();
-    match re.captures(value) {
-        Some(caps) => matches_state(&caps[1], state),
-        None => false,
-    }
+fn validate_crc(value: &str, state: Option<&str>) -> Option<bool> {
+    let caps = captures(r"^([A-Z]{2})[0-9]{6}[OP][0-9](?:[TS]([A-Z]{2}))?$", value)?;
+    let is_transfer_known = match caps.get(2) {
+        Some(uf) => VALID_UFS.contains(&uf.as_str()),
+        None => true,
+    };
+    Some(is_transfer_known && matches_state(&caps[1], state))
 }
 
 /// Checks the structure of a professional council registration number.
@@ -94,17 +112,27 @@ fn validate_crc(value: &str, state: Option<&str>) -> bool {
 /// }));
 /// ```
 pub fn is_valid(params: &IsValidRegistroProfissionalParams) -> bool {
-    let council = params.council.to_uppercase();
-    let value = params.value.trim();
-    let state = params.state.as_deref();
-
-    match council.as_str() {
-        "OAB" | "CRM" => validate_oab_or_crm(value, state),
-        "CRO" => validate_cro(value, state),
-        "CRP" => validate_crp(value),
-        "CRC" => validate_crc(value, state),
-        _ => false,
+    let is_allowed = |c: char| c.is_ascii_alphanumeric() || mask::is_separator(c);
+    if !params.value.chars().all(is_allowed) {
+        return false;
     }
+
+    let value = mask::only_alphanumerics(&params.value);
+    let state = params
+        .state
+        .as_ref()
+        .map(|state| state.trim().to_uppercase())
+        .filter(|state| !state.is_empty());
+    let state = state.as_deref();
+
+    let result = match params.council.as_str() {
+        "OAB" | "CRM" => validate_oab_or_crm(&value, state),
+        "CRO" => validate_cro(&value, state),
+        "CRP" => validate_crp(&value),
+        "CRC" => validate_crc(&value, state),
+        _ => None,
+    };
+    result.unwrap_or(false)
 }
 
 #[cfg(test)]
@@ -157,5 +185,24 @@ mod tests {
     #[test]
     fn test_unknown_council() {
         assert!(!is_valid(&params("123456/SP", "CREA", None)));
+    }
+
+    #[test]
+    fn test_cro_categories() {
+        assert!(is_valid(&params("CRO-SP-TPD 1234-IS", "CRO", Some("SP"))));
+        assert!(is_valid(&params("CRO-SP 12345-R", "CRO", None)));
+        assert!(!is_valid(&params("CRO-SP-CLM 1234-IS", "CRO", None)));
+        assert!(!is_valid(&params("CRO-SP-XYZ 1234", "CRO", None)));
+        assert!(!is_valid(&params("CRO-XX 1234", "CRO", None)));
+    }
+
+    #[test]
+    fn test_separators_and_state() {
+        assert!(is_valid(&params(" 123.456 / sp ", "OAB", Some(" sp "))));
+        assert!(is_valid(&params("2412345", "CRP", None)));
+        assert!(is_valid(&params("SP-123456/O-3 T-MG", "CRC", None)));
+        assert!(!is_valid(&params("SP-123456/O-3 T-XX", "CRC", None)));
+        assert!(!is_valid(&params("123456_SP", "OAB", None)));
+        assert!(!is_valid(&params("123456/SP", "oab", None)));
     }
 }
