@@ -329,11 +329,7 @@ pub fn is_valid_service(phone_number: &str) -> bool {
     const UTILITY_CODES: &[&str] = &[
         "100", "180", "181", "190", "191", "192", "193", "197", "198", "199",
     ];
-    if digits.len() == 3 && UTILITY_CODES.contains(&digits.as_str()) {
-        return true;
-    }
-
-    false
+    digits.len() == 3 && UTILITY_CODES.contains(&digits.as_str())
 }
 
 /// Function responsible for formatting a telephone number under the
