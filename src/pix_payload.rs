@@ -165,7 +165,7 @@ pub fn is_valid(value: &str) -> bool {
 
 /// The fields of a valid payload.
 fn read(value: &str) -> Option<(HashMap<u32, String>, MerchantAccount)> {
-    let payload = value.trim_matches(mask::is_space);
+    let payload = mask::trim(value);
     let body = payload.get(..payload.len().checked_sub(8)?)?;
     let crc = payload.get(body.len()..)?.strip_prefix("6304")?;
     let expected_crc = format!("{:04X}", crc16_ccitt(&payload[..body.len() + 4]));

@@ -22,7 +22,7 @@ fn emission_types(model: &str) -> &'static str {
 }
 
 fn strip_prefix(value: &str) -> &str {
-    let trimmed = value.trim_matches(mask::is_space);
+    let trimmed = mask::trim(value);
     XML_ID_PREFIXES
         .iter()
         .find_map(|prefix| {

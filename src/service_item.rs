@@ -3,7 +3,7 @@
 //! Data source: Sistema Nacional NFS-e, ANEXO B; see
 //! `src/data/serviceItems.json` for provenance. Vetoed subitems and item
 //! headings are not in the table.
-use regex::Regex;
+use crate::mask;
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::sync::OnceLock;
@@ -36,17 +36,9 @@ fn table() -> &'static HashMap<String, String> {
 /// Normalizes a subitem into 4 bare digits. Accepts an item of 1 or 2 digits
 /// and a subitem of 2, with any run of separators between them, or none.
 fn normalize(value: &str) -> Option<String> {
-    static FORMAT: OnceLock<Regex> = OnceLock::new();
-    let format = FORMAT.get_or_init(|| {
-        Regex::new(r"^[0-9]{1,2}[\s.\-/]*[0-9]{2}$").expect("Invalid service item regex")
-    });
-
-    let trimmed = value.trim();
-    if !format.is_match(trimmed) {
-        return None;
-    }
-    let digits: String = trimmed.chars().filter(|c| c.is_ascii_digit()).collect();
-    Some(format!("{:0>4}", digits))
+    let digits =
+        mask::digit_groups(value, &[2, 2]).or_else(|| mask::digit_groups(value, &[1, 2]))?;
+    Some(format!("{digits:0>4}"))
 }
 
 /// Checks whether a value is a subitem in force of the service list annexed
@@ -104,6 +96,13 @@ pub fn get(value: &str) -> Option<ServiceItem> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_is_valid_white_space() {
+        assert!(is_valid("\u{feff}1.01"));
+        assert!(!is_valid("1.01\u{85}"));
+        assert!(!is_valid("1.0.1"));
+    }
 
     #[test]
     fn test_is_valid_contract_cases() {

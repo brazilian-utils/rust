@@ -2,6 +2,7 @@
 ///
 /// Data source: Anatel Plano Geral de Numeração (Resolução nº 749/2022); see
 /// `src/data/areaCodes.json` for provenance.
+use crate::mask;
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::sync::OnceLock;
@@ -138,7 +139,7 @@ pub fn get_info_from_str(area_code: &str) -> Option<AreaCodeInfo> {
 /// assert_eq!(list_by_state("XX"), Vec::<u32>::new());
 /// ```
 pub fn list_by_state(state_code: &str) -> Vec<u32> {
-    let upper = state_code.trim().to_uppercase();
+    let upper = mask::trim(state_code).to_uppercase();
     let mut result: Vec<u32> = entries()
         .iter()
         .filter(|e| e.state_codes.iter().any(|s| s == &upper))

@@ -3,6 +3,7 @@
 //!
 //! Data source: DATASUS, CID-10 V2008 and the SIM table; see
 //! `src/data/cid10.json` for provenance.
+use crate::mask;
 use regex::Regex;
 use serde::Deserialize;
 use std::collections::HashMap;
@@ -46,7 +47,7 @@ fn normalize(value: &str) -> Option<String> {
         Regex::new(r"^[A-Za-z][0-9]{2}(?:\.?[0-9])?$").expect("Invalid CID-10 regex")
     });
 
-    let trimmed = value.trim();
+    let trimmed = mask::trim(value);
     format.is_match(trimmed).then(|| parse(trimmed))
 }
 
@@ -342,7 +343,7 @@ mod tests {
                 let entry = get(&value).unwrap();
                 assert_eq!((&entry.code, &entry.description), (code, description));
             }
-            assert!(!description.trim().is_empty(), "{code}");
+            assert!(!mask::trim(description).is_empty(), "{code}");
         }
     }
 

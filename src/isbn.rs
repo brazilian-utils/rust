@@ -2,7 +2,7 @@
 //!
 //! Data source: International ISBN Agency, RangeMessage; see
 //! `src/data/isbnRanges.json` for provenance.
-use regex::Regex;
+use crate::mask;
 use serde::Deserialize;
 use std::sync::OnceLock;
 
@@ -121,15 +121,13 @@ pub fn parse(value: &str) -> String {
 /// assert!(!is_valid("8533302274"));
 /// ```
 pub fn is_valid(value: &str) -> bool {
-    static FORMAT: OnceLock<Regex> = OnceLock::new();
-    let format = FORMAT.get_or_init(|| {
-        Regex::new(r"^9[\s.\-/]*7[\s.\-/]*[89](?:[\s.\-/]*[0-9]){10}$").expect("Invalid ISBN regex")
-    });
-    if !format.is_match(value.trim()) {
+    let digits = match mask::separated_digits(value) {
+        Some(digits) if digits.len() == ISBN_LENGTH => digits,
+        _ => return false,
+    };
+    if !digits.starts_with("978") && !digits.starts_with("979") {
         return false;
     }
-
-    let digits = parse(value);
     let (base, check_digit) = digits.split_at(ISBN_LENGTH - 1);
     !digits.starts_with(ISMN_PREFIX) && compute_check_digit(base).to_string() == check_digit
 }
@@ -217,6 +215,14 @@ pub fn format(value: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_is_valid_white_space() {
+        assert!(is_valid("\u{feff}978-85-333\u{a0}0227-3"));
+        assert!(!is_valid("978-85-333\u{85}0227-3"));
+        assert!(!is_valid("978-85-333-0227-3-"));
+        assert!(!is_valid("9708533302273"));
+    }
 
     #[test]
     fn test_ranges_leave_room_for_the_publication() {

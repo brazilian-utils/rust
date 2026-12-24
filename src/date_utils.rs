@@ -1,4 +1,5 @@
 use crate::currency::number_to_words;
+use crate::mask;
 use crate::{holidays, state};
 /// Date utilities for Brazilian dates.
 use chrono::{Datelike, NaiveDate, Weekday};
@@ -230,7 +231,7 @@ fn is_supported_year(year: i32) -> bool {
 
 /// The code of a state in its canonical form, or `None` when there is no such state.
 fn read_state_code(value: &str) -> Option<String> {
-    let state_code = value.trim().to_uppercase();
+    let state_code = mask::trim(value).to_uppercase();
     state::get_name_by_code(&state_code).map(|_| state_code)
 }
 

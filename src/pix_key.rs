@@ -60,7 +60,7 @@ fn is_uuid_like(value: &str) -> bool {
 /// assert_eq!(info.value, "+5561912345678");
 /// ```
 pub fn get_info(value: &str) -> Option<PixKeyInfo> {
-    let trimmed = value.trim_matches(mask::is_space);
+    let trimmed = mask::trim(value);
     let (key_type, value) = if is_uuid_like(trimmed) {
         ("evp", trimmed.to_lowercase())
     } else if trimmed.contains('@') {

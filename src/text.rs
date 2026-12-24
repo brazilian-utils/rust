@@ -1,5 +1,5 @@
 /// Text utilities: capitalization and accent removal.
-use crate::mask::is_space;
+use crate::mask::{is_space, trim};
 use crate::state;
 use unicode_normalization::UnicodeNormalization;
 
@@ -209,7 +209,7 @@ pub fn capitalize(value: &str, options: Option<CapitalizeOptions>) -> String {
             .collect(),
     };
 
-    let tokens = tokenize(value.trim_matches(is_space));
+    let tokens = tokenize(trim(value));
     let mut output: Vec<String> = Vec::new();
     let mut is_first_word = true;
 
