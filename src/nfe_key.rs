@@ -1,3 +1,5 @@
+use crate::mask;
+
 /// NF-e key (DF-e access key / chave de acesso) utilities.
 ///
 /// Covers the 44-digit access key shared by the NF-e, NFC-e, CT-e, MDF-e,
@@ -113,6 +115,33 @@ pub fn parse(value: &str) -> String {
 pub fn format(value: &str) -> String {
     let digits = parse(value);
     apply_grouped_mask(&digits, &[4; 11], &[" "; 10])
+}
+
+/// Options of [`format_with_options`].
+#[derive(Debug, Clone, Default)]
+pub struct FormatNfeKeyOptions {
+    /// Completes the value with zeros on the left. Default: `false`.
+    pub pad: Option<bool>,
+}
+
+/// Formats a DF-e access key like [`format()`], with options.
+///
+/// # Examples
+///
+/// ```
+/// use brazilian_utils::nfe_key::{format_with_options, FormatNfeKeyOptions};
+///
+/// let options = FormatNfeKeyOptions { pad: Some(true) };
+/// assert_eq!(
+///     format_with_options("123458", Some(options)),
+///     "0000 0000 0000 0000 0000 0000 0000 0000 0000 0012 3458"
+/// );
+/// assert_eq!(format_with_options("", None), "");
+/// ```
+pub fn format_with_options(value: &str, options: Option<FormatNfeKeyOptions>) -> String {
+    let pad = options.and_then(|o| o.pad).unwrap_or(false);
+    let pattern = ["0000"; 11].join(" ");
+    mask::apply(&parse(value), &pattern, pad)
 }
 
 /// Computes the modulus-11 check digit over the first 43 digits of a DF-e
@@ -387,5 +416,18 @@ mod tests {
         assert_eq!(parse(&format!("NFe{}", VALID_KEY)), VALID_KEY);
         assert_eq!(parse("3517 0458"), "35170458");
         assert_eq!(parse(""), "");
+    }
+
+    #[test]
+    fn test_format_with_options() {
+        let pad = |pad| Some(FormatNfeKeyOptions { pad: Some(pad) });
+        assert_eq!(
+            format_with_options("123458", pad(true)),
+            "0000 0000 0000 0000 0000 0000 0000 0000 0000 0012 3458"
+        );
+        assert_eq!(format_with_options("123458", pad(false)), format("123458"));
+        assert_eq!(format_with_options("123458", None), format("123458"));
+        assert_eq!(format_with_options("", pad(true)), "");
+        assert_eq!(format_with_options("abc", pad(true)), "");
     }
 }

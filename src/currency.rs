@@ -61,12 +61,18 @@ const HUNDREDS: &[&str] = &[
 /// assert_eq!(number_to_words(1000), "mil");
 /// ```
 pub fn number_to_words(n: i64) -> String {
+    let words = magnitude_to_words(n.unsigned_abs());
+    if n < 0 {
+        format!("menos {}", words)
+    } else {
+        words
+    }
+}
+
+/// Writes a number without sign in words.
+fn magnitude_to_words(n: u64) -> String {
     if n == 0 {
         return "zero".to_string();
-    }
-
-    if n < 0 {
-        return format!("menos {}", number_to_words(-n));
     }
 
     // Handle quadrillions (10^15)
@@ -77,7 +83,7 @@ pub fn number_to_words(n: i64) -> String {
         let quadrillion_text = if quadrillions == 1 {
             "um quatrilhão".to_string()
         } else {
-            format!("{} quatrilhões", number_to_words(quadrillions))
+            format!("{} quatrilhões", magnitude_to_words(quadrillions))
         };
 
         if remainder == 0 {
@@ -96,7 +102,7 @@ pub fn number_to_words(n: i64) -> String {
             "{}{}{}",
             quadrillion_text,
             connector,
-            number_to_words(remainder)
+            magnitude_to_words(remainder)
         );
     }
 
@@ -108,7 +114,7 @@ pub fn number_to_words(n: i64) -> String {
         let trillion_text = if trillions == 1 {
             "um trilhão".to_string()
         } else {
-            format!("{} trilhões", number_to_words(trillions))
+            format!("{} trilhões", magnitude_to_words(trillions))
         };
 
         if remainder == 0 {
@@ -127,7 +133,7 @@ pub fn number_to_words(n: i64) -> String {
             "{}{}{}",
             trillion_text,
             connector,
-            number_to_words(remainder)
+            magnitude_to_words(remainder)
         );
     }
 
@@ -139,7 +145,7 @@ pub fn number_to_words(n: i64) -> String {
         let billion_text = if billions == 1 {
             "um bilhão".to_string()
         } else {
-            format!("{} bilhões", number_to_words(billions))
+            format!("{} bilhões", magnitude_to_words(billions))
         };
 
         if remainder == 0 {
@@ -158,7 +164,7 @@ pub fn number_to_words(n: i64) -> String {
             "{}{}{}",
             billion_text,
             connector,
-            number_to_words(remainder)
+            magnitude_to_words(remainder)
         );
     }
 
@@ -170,7 +176,7 @@ pub fn number_to_words(n: i64) -> String {
         let million_text = if millions == 1 {
             "um milhão".to_string()
         } else {
-            format!("{} milhões", number_to_words(millions))
+            format!("{} milhões", magnitude_to_words(millions))
         };
 
         if remainder == 0 {
@@ -189,7 +195,7 @@ pub fn number_to_words(n: i64) -> String {
             "{}{}{}",
             million_text,
             connector,
-            number_to_words(remainder)
+            magnitude_to_words(remainder)
         );
     }
 
@@ -201,7 +207,7 @@ pub fn number_to_words(n: i64) -> String {
         let thousand_text = if thousands == 1 {
             "mil".to_string()
         } else {
-            format!("{} mil", number_to_words(thousands))
+            format!("{} mil", magnitude_to_words(thousands))
         };
 
         if remainder == 0 {
@@ -219,7 +225,7 @@ pub fn number_to_words(n: i64) -> String {
             "{}{}{}",
             thousand_text,
             connector,
-            number_to_words(remainder)
+            magnitude_to_words(remainder)
         );
     }
 
@@ -238,7 +244,7 @@ pub fn number_to_words(n: i64) -> String {
             return hundred_text;
         }
 
-        return format!("{} e {}", hundred_text, number_to_words(remainder));
+        return format!("{} e {}", hundred_text, magnitude_to_words(remainder));
     }
 
     // Handle numbers from 20-99
@@ -275,6 +281,8 @@ pub fn number_to_words(n: i64) -> String {
 /// - Uses comma (,) as decimal separator
 /// - Uses period (.) as thousands separator
 /// - Always shows 2 decimal places
+///
+/// See [`format()`] for the symbol and other precisions.
 ///
 /// # Arguments
 ///
@@ -326,6 +334,144 @@ pub fn format_currency(value: f64) -> Option<String> {
     } else {
         Some(formatted)
     }
+}
+
+/// A value to write as currency: a number, or a text such as `"1.234,56"`.
+#[derive(Debug, Clone, PartialEq)]
+pub enum CurrencyValue {
+    Number(f64),
+    Text(String),
+}
+
+impl From<f64> for CurrencyValue {
+    fn from(value: f64) -> Self {
+        CurrencyValue::Number(value)
+    }
+}
+
+impl From<i32> for CurrencyValue {
+    fn from(value: i32) -> Self {
+        CurrencyValue::Number(value.into())
+    }
+}
+
+impl From<&str> for CurrencyValue {
+    fn from(value: &str) -> Self {
+        CurrencyValue::Text(value.to_string())
+    }
+}
+
+impl From<String> for CurrencyValue {
+    fn from(value: String) -> Self {
+        CurrencyValue::Text(value)
+    }
+}
+
+/// Decimal places when the options do not say how many.
+const DEFAULT_PRECISION: usize = 2;
+
+/// The most decimal places that the options accept.
+const MAX_PRECISION: usize = 20;
+
+/// Options of [`format()`].
+#[derive(Debug, Clone, Default)]
+pub struct FormatCurrencyOptions {
+    /// Writes `R$` before the value. Default: `false`.
+    pub symbol: Option<bool>,
+    /// How many decimal places to write, from 0 to 20. Default: 2.
+    pub precision: Option<i32>,
+}
+
+/// Formats a value as Brazilian currency.
+///
+/// A text is read as [`parse_with_options`] does, except that a text without
+/// separator is in reais, not in cents. Halves round away from zero, and a
+/// result of zero has no sign. A number that is not finite gives an empty
+/// string.
+///
+/// # Examples
+///
+/// ```
+/// use brazilian_utils::currency::{format, FormatCurrencyOptions};
+///
+/// assert_eq!(format(1234.56, None), "1.234,56");
+/// assert_eq!(format("R$ 1.234,5", None), "1.234,50");
+///
+/// let options = FormatCurrencyOptions { symbol: Some(true), precision: Some(3) };
+/// assert_eq!(format(-10.0, Some(options)), "-R$ 10,000");
+/// ```
+pub fn format(value: impl Into<CurrencyValue>, options: Option<FormatCurrencyOptions>) -> String {
+    let options = options.unwrap_or_default();
+    let precision = clamp_precision(options.precision);
+    let value = match value.into() {
+        CurrencyValue::Number(value) => value,
+        CurrencyValue::Text(text) => parse_decimal(&text, 0, precision.max(DEFAULT_PRECISION)),
+    };
+    if !value.is_finite() {
+        return String::new();
+    }
+
+    let (integer, fraction) = round_decimal(value.abs(), precision);
+    let is_zero = integer.chars().chain(fraction.chars()).all(|c| c == '0');
+
+    let mut formatted = String::new();
+    if value < 0.0 && !is_zero {
+        formatted.push('-');
+    }
+    if options.symbol.unwrap_or(false) {
+        formatted.push_str("R$ ");
+    }
+    for (i, digit) in integer.chars().enumerate() {
+        if i > 0 && (integer.len() - i) % 3 == 0 {
+            formatted.push('.');
+        }
+        formatted.push(digit);
+    }
+    if precision > 0 {
+        formatted.push(',');
+        formatted.push_str(&fraction);
+    }
+    formatted
+}
+
+/// The precision of the options, within what is accepted.
+fn clamp_precision(precision: Option<i32>) -> usize {
+    precision.map_or(DEFAULT_PRECISION, |p| {
+        p.clamp(0, MAX_PRECISION as i32) as usize
+    })
+}
+
+/// Rounds the decimal digits that identify a number that is not negative, and
+/// returns its integer and fraction parts. It works on the text because, for
+/// example, `1.005` is stored as a little less than that.
+fn round_decimal(value: f64, precision: usize) -> (String, String) {
+    let text = value.to_string();
+    let (integer, fraction) = text.split_once('.').unwrap_or((&text, ""));
+    let mut digits: Vec<u8> = integer.bytes().collect();
+    digits.extend(
+        fraction
+            .bytes()
+            .chain(std::iter::repeat(b'0'))
+            .take(precision),
+    );
+
+    if fraction
+        .as_bytes()
+        .get(precision)
+        .is_some_and(|d| *d >= b'5')
+    {
+        let nines = digits.iter().rev().take_while(|d| **d == b'9').count();
+        let first_nine = digits.len() - nines;
+        digits[first_nine..].fill(b'0');
+        match first_nine.checked_sub(1) {
+            Some(i) => digits[i] += 1,
+            None => digits.insert(0, b'1'),
+        }
+    }
+
+    let digits: String = digits.into_iter().map(char::from).collect();
+    let (integer, fraction) = digits.split_at(digits.len() - precision);
+    (integer.to_string(), fraction.to_string())
 }
 
 /// Parses a Brazilian currency (BRL) amount string into a number.
@@ -415,6 +561,65 @@ pub fn parse(value: &str) -> f64 {
     }
 }
 
+/// Options of [`parse_with_options`].
+#[derive(Debug, Clone, Default)]
+pub struct ParseCurrencyOptions {
+    /// How many decimal places the value has, from 0 to 20. Default: 2.
+    pub precision: Option<i32>,
+}
+
+/// Reads a currency text like [`parse`], with options.
+///
+/// Without separator, the last `precision` digits are the decimal places. With
+/// one, up to `precision` digits (never less than 2) after the last separator
+/// are the decimal places. A minus sign before the first digit makes the value
+/// negative.
+///
+/// # Examples
+///
+/// ```
+/// use brazilian_utils::currency::{parse_with_options, ParseCurrencyOptions};
+///
+/// let precision = |precision| Some(ParseCurrencyOptions { precision: Some(precision) });
+/// assert_eq!(parse_with_options("R$ 1.234,567", precision(3)), 1234.567);
+/// assert_eq!(parse_with_options("123456", precision(3)), 123.456);
+/// assert_eq!(parse_with_options("R$ -0,50", None), -0.5);
+/// ```
+pub fn parse_with_options(value: &str, options: Option<ParseCurrencyOptions>) -> f64 {
+    let precision = clamp_precision(options.and_then(|o| o.precision));
+    parse_decimal(value, precision, precision.max(DEFAULT_PRECISION))
+}
+
+/// Reads a decimal text, whatever its separators. `minor_units` is how many
+/// decimal places a text without separator has, and `max_fraction_digits` how
+/// many digits after the last separator still are decimal places.
+fn parse_decimal(value: &str, minor_units: usize, max_fraction_digits: usize) -> f64 {
+    let is_negative = value
+        .chars()
+        .take_while(|c| !c.is_ascii_digit())
+        .any(|c| c == '-');
+    let digits = |text: &str| -> String { text.chars().filter(|c| c.is_ascii_digit()).collect() };
+
+    let number = match value.rfind([',', '.']) {
+        None => digits(value).parse().unwrap_or(0.0) / 10f64.powi(minor_units as i32),
+        Some(separator) => {
+            let fraction = digits(&value[separator + 1..]);
+            let numeric = if fraction.len() <= max_fraction_digits {
+                format!("{}.{}", digits(&value[..separator]), fraction)
+            } else {
+                digits(value)
+            };
+            numeric.parse().unwrap_or(0.0)
+        }
+    };
+
+    if is_negative && number != 0.0 {
+        -number
+    } else {
+        number
+    }
+}
+
 /// Helper function to format an integer with thousands separator (period).
 fn format_with_thousands_separator(mut num: i64) -> String {
     if num == 0 {
@@ -439,6 +644,9 @@ fn format_with_thousands_separator(mut num: i64) -> String {
 }
 
 /// Converts a Real (BRL) value to its written text representation in Brazilian Portuguese.
+///
+/// Prefer [`convert_to_words`], which also handles values that an `f64` cannot
+/// hold to the cent.
 ///
 /// # Arguments
 ///
@@ -513,6 +721,62 @@ pub fn convert_real_to_text(value: f64) -> String {
     }
 
     result
+}
+
+/// The highest value in reais that [`convert_to_words`] writes.
+const MAX_REAIS_IN_WORDS: f64 = 999_999_999_999_999.0;
+
+/// The highest whole number up to which an `f64` holds every whole number.
+const MAX_SAFE_INTEGER: f64 = 9_007_199_254_740_991.0;
+
+/// Writes a value in reais in words.
+///
+/// Unlike [`convert_real_to_text`], it writes nothing for a value that is not
+/// finite or that passes 999 trillion reais, and it ignores the cents that an
+/// `f64` cannot hold, above 90 trillion reais. Fractions of a cent are dropped.
+///
+/// # Examples
+///
+/// ```
+/// use brazilian_utils::currency::convert_to_words;
+///
+/// assert_eq!(convert_to_words(2.50), "dois reais e cinquenta centavos");
+/// assert_eq!(convert_to_words(-1_000_000.0), "menos um milhão de reais");
+/// assert_eq!(convert_to_words(0.0), "zero reais");
+/// assert_eq!(convert_to_words(f64::NAN), "");
+/// ```
+pub fn convert_to_words(value: f64) -> String {
+    let absolute = value.abs();
+    if !value.is_finite() || absolute.trunc() > MAX_REAIS_IN_WORDS {
+        return String::new();
+    }
+
+    // The digits are cut in the text: 0.29 * 100.0 is a little less than 29.
+    let text = absolute.to_string();
+    let (reais, fraction) = text.split_once('.').unwrap_or((&text, ""));
+    let reais: i64 = reais.parse().unwrap_or(0);
+    let centavos: i64 = if absolute * 100.0 <= MAX_SAFE_INTEGER {
+        format!("{:0<2.2}", fraction).parse().unwrap_or(0)
+    } else {
+        0
+    };
+
+    let mut parts = Vec::new();
+    if reais > 0 {
+        let connector = if reais % 1_000_000 == 0 { "de " } else { "" };
+        let unit = if reais == 1 { "real" } else { "reais" };
+        parts.push(format!("{} {}{}", number_to_words(reais), connector, unit));
+    }
+    if centavos > 0 {
+        let unit = if centavos == 1 { "centavo" } else { "centavos" };
+        parts.push(format!("{} {}", number_to_words(centavos), unit));
+    }
+    if parts.is_empty() {
+        return "zero reais".to_string();
+    }
+
+    let sign = if value < 0.0 { "menos " } else { "" };
+    format!("{}{}", sign, parts.join(" e "))
 }
 
 #[cfg(test)]
@@ -757,5 +1021,100 @@ mod tests {
         }
         assert_eq!(convert_real_to_text(-0.01), "menos um centavo");
         assert_eq!(convert_real_to_text(f64::NAN), "");
+    }
+
+    #[test]
+    fn test_format() {
+        let options = |symbol, precision| {
+            Some(FormatCurrencyOptions {
+                symbol: Some(symbol),
+                precision: Some(precision),
+            })
+        };
+        assert_eq!(format(0.0, None), "0,00");
+        assert_eq!(format(10, None), "10,00");
+        assert_eq!(format(1234567.891, None), "1.234.567,89");
+        assert_eq!(format(-1234.5, options(true, 2)), "-R$ 1.234,50");
+        assert_eq!(format(1.5, options(false, 0)), "2");
+        assert_eq!(format(1.5, options(false, -1)), "2");
+        assert_eq!(format(1.0, options(false, 99)), "1,00000000000000000000");
+        assert_eq!(format(1e21, None), "1.000.000.000.000.000.000.000,00");
+        for value in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            assert_eq!(format(value, None), "");
+        }
+    }
+
+    #[test]
+    fn test_format_rounds_the_written_digits() {
+        assert_eq!(format(1.005, None), "1,01");
+        assert_eq!(format(0.994999, None), "0,99");
+        assert_eq!(format(999.995, None), "1.000,00");
+        assert_eq!(format(0.004, None), "0,00");
+    }
+
+    #[test]
+    fn test_format_zero_has_no_sign() {
+        for value in [-0.0, -0.001, -0.004999, -1e-9] {
+            assert_eq!(format(value, None), "0,00");
+        }
+        assert_eq!(format("-0,00", None), "0,00");
+        assert_eq!(format(-0.005, None), "-0,01");
+    }
+
+    #[test]
+    fn test_format_text() {
+        assert_eq!(format("1234", None), "1.234,00");
+        assert_eq!(format("R$ 1.234,56", None), "1.234,56");
+        assert_eq!(format("-1234.5".to_string(), None), "-1.234,50");
+        assert_eq!(format("", None), "0,00");
+        assert_eq!(format("abc", None), "0,00");
+    }
+
+    #[test]
+    fn test_parse_with_options() {
+        let precision = |precision| {
+            Some(ParseCurrencyOptions {
+                precision: Some(precision),
+            })
+        };
+        assert_eq!(parse_with_options("R$ 1.234,56", None), 1234.56);
+        assert_eq!(parse_with_options("123", None), 1.23);
+        assert_eq!(parse_with_options("123", precision(0)), 123.0);
+        assert_eq!(parse_with_options("1,234", None), 1234.0);
+        assert_eq!(parse_with_options("1,234", precision(3)), 1.234);
+        assert_eq!(parse_with_options("- R$ 1,50", None), -1.5);
+        assert_eq!(parse_with_options("1,50-", None), 1.5);
+        for value in ["", "abc", ",", "-0,00"] {
+            let parsed = parse_with_options(value, None);
+            assert_eq!(parsed, 0.0);
+            assert!(parsed.is_sign_positive(), "{}", value);
+        }
+    }
+
+    #[test]
+    fn test_convert_to_words() {
+        for (value, expected) in [
+            (0.004, "zero reais"),
+            (-0.009, "zero reais"),
+            (0.29, "vinte e nove centavos"),
+            (1.999, "um real e noventa e nove centavos"),
+            (-0.01, "menos um centavo"),
+            (1000.5, "mil reais e cinquenta centavos"),
+            (2_000_000.0, "dois milhões de reais"),
+            (1_000_100.0, "um milhão e cem reais"),
+            (100_000_000_000_000.02, "cem trilhões de reais"),
+            (1e15, ""),
+            (f64::INFINITY, ""),
+        ] {
+            assert_eq!(convert_to_words(value), expected, "{}", value);
+        }
+    }
+
+    #[test]
+    fn test_number_to_words_of_the_lowest_number() {
+        // -9_223_372_036_854_775_808
+        let words = number_to_words(i64::MIN);
+        assert!(words.starts_with("menos nove mil duzentos e vinte e três quatrilhões"));
+        assert!(words.ends_with("setecentos e setenta e cinco mil oitocentos e oito"));
     }
 }

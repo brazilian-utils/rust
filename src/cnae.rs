@@ -1,3 +1,5 @@
+use crate::mask;
+
 /// CNAE (Classificação Nacional de Atividades Econômicas) utilities.
 ///
 /// Data source: IBGE CONCLA API, CNAE-Subclasses 2.3; see
@@ -108,6 +110,29 @@ fn apply_grouped_mask(digits: &str, group_sizes: &[usize], separators: &[&str]) 
 pub fn format(value: &str) -> String {
     let digits: String = value.chars().filter(|c| c.is_ascii_digit()).collect();
     apply_grouped_mask(&digits, &[4, 1, 2], &["-", "/"])
+}
+
+/// Options of [`format_with_options`].
+#[derive(Debug, Clone, Default)]
+pub struct FormatCnaeOptions {
+    /// Completes the value with zeros on the left. Default: `false`.
+    pub pad: Option<bool>,
+}
+
+/// Formats a CNAE subclass code like [`format()`], with options.
+///
+/// # Examples
+///
+/// ```
+/// use brazilian_utils::cnae::{format_with_options, FormatCnaeOptions};
+///
+/// let options = FormatCnaeOptions { pad: Some(true) };
+/// assert_eq!(format_with_options("111301", Some(options)), "0111-3/01");
+/// assert_eq!(format_with_options("", None), "");
+/// ```
+pub fn format_with_options(value: &str, options: Option<FormatCnaeOptions>) -> String {
+    let pad = options.and_then(|o| o.pad).unwrap_or(false);
+    mask::apply(&mask::only_digits(value), "0000-0/00", pad)
 }
 
 /// Removes CNAE formatting and keeps only digits, capped to 7 digits.
@@ -225,5 +250,15 @@ mod tests {
         assert_eq!(parse("62?ABC01-5/01abc"), "6201501");
         assert_eq!(parse(""), "");
         assert_eq!(parse("6201501999"), "6201501");
+    }
+
+    #[test]
+    fn test_format_with_options() {
+        let pad = |pad| Some(FormatCnaeOptions { pad: Some(pad) });
+        assert_eq!(format_with_options("111301", pad(true)), "0111-3/01");
+        assert_eq!(format_with_options("111301", pad(false)), format("111301"));
+        assert_eq!(format_with_options("111301", None), format("111301"));
+        assert_eq!(format_with_options("", pad(true)), "");
+        assert_eq!(format_with_options("abc", pad(true)), "");
     }
 }

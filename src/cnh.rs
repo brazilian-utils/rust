@@ -1,3 +1,4 @@
+use crate::mask;
 use rand::Rng;
 
 /// Applies a grouped mask to a digit string, as far as the digits go.
@@ -40,6 +41,43 @@ fn apply_grouped_mask(digits: &str, group_sizes: &[usize], separators: &[&str]) 
 pub fn format(value: &str) -> String {
     let digits: String = value.chars().filter(|c| c.is_ascii_digit()).collect();
     apply_grouped_mask(&digits, &[9, 2], &["-"])
+}
+
+/// Options of [`format_with_options`].
+#[derive(Debug, Clone, Default)]
+pub struct FormatCnhOptions {
+    /// Completes the value with zeros on the left. Default: `false`.
+    pub pad: Option<bool>,
+    /// Hides the first three digits and the check digits. Default: `false`.
+    pub obfuscate: Option<bool>,
+}
+
+/// Formats a CNH number like [`format()`], with options.
+///
+/// # Examples
+///
+/// ```
+/// use brazilian_utils::cnh::{format_with_options, FormatCnhOptions};
+///
+/// let options = FormatCnhOptions { pad: Some(true), ..Default::default() };
+/// assert_eq!(format_with_options("119", Some(options)), "000000001-19");
+/// assert_eq!(format_with_options("", None), "");
+///
+/// let options = FormatCnhOptions { obfuscate: Some(true), ..Default::default() };
+/// assert_eq!(format_with_options("00000000119", Some(options)), "***000001-**");
+/// ```
+pub fn format_with_options(value: &str, options: Option<FormatCnhOptions>) -> String {
+    let options = options.unwrap_or_default();
+    let pattern = if options.obfuscate.unwrap_or(false) {
+        "***000000-**"
+    } else {
+        "000000000-00"
+    };
+    mask::apply(
+        &mask::only_digits(value),
+        pattern,
+        options.pad.unwrap_or(false),
+    )
 }
 
 /// Removes CNH formatting and keeps only digits, capped to 11 digits.
@@ -355,5 +393,33 @@ mod tests {
         // instead of the raw remainder, so this branch was unreachable and
         // valid CNHs like this one were rejected.
         assert!(is_valid_cnh("10433218109"));
+    }
+
+    #[test]
+    fn test_format_with_options() {
+        let pad = |pad| {
+            Some(FormatCnhOptions {
+                pad: Some(pad),
+                ..Default::default()
+            })
+        };
+        assert_eq!(format_with_options("119", pad(true)), "000000001-19");
+        assert_eq!(format_with_options("119", pad(false)), format("119"));
+        assert_eq!(format_with_options("119", None), format("119"));
+        assert_eq!(format_with_options("", pad(true)), "");
+        assert_eq!(format_with_options("abc", pad(true)), "");
+
+        let hidden = |pad| {
+            Some(FormatCnhOptions {
+                pad: Some(pad),
+                obfuscate: Some(true),
+            })
+        };
+        assert_eq!(
+            format_with_options("00000000119", hidden(false)),
+            "***000001-**"
+        );
+        assert_eq!(format_with_options("119", hidden(false)), "***");
+        assert_eq!(format_with_options("119", hidden(true)), "***000001-**");
     }
 }

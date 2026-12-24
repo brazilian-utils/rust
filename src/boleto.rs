@@ -4,6 +4,7 @@
 //! A boleto digitable line is a 47-digit numeric string that contains
 //! payment information and verification digits.
 
+use crate::mask;
 use chrono::{Duration, Local, NaiveDate};
 use regex::Regex;
 use std::sync::OnceLock;
@@ -304,6 +305,39 @@ pub fn format(value: &str) -> String {
     }
 }
 
+/// Options of [`format_with_options`].
+#[derive(Debug, Clone, Default)]
+pub struct FormatBoletoOptions {
+    /// Completes the value with zeros on the left. Default: `false`.
+    pub pad: Option<bool>,
+}
+
+/// Formats a boleto like [`format()`], with options.
+///
+/// # Examples
+///
+/// ```
+/// use brazilian_utils::boleto::{format_with_options, FormatBoletoOptions};
+///
+/// let options = FormatBoletoOptions { pad: Some(true) };
+/// assert_eq!(
+///     format_with_options("104914", Some(options)),
+///     "00000.00000 00000.000000 00000.000000 0 00000000104914"
+/// );
+/// assert_eq!(format_with_options("", None), "");
+/// ```
+pub fn format_with_options(value: &str, options: Option<FormatBoletoOptions>) -> String {
+    let pad = options.and_then(|o| o.pad).unwrap_or(false);
+    let digits = mask::only_digits(value);
+
+    let pattern = if digits.len() == 48 && digits.starts_with('8') {
+        "00000000000-0 00000000000-0 00000000000-0 00000000000-0"
+    } else {
+        "00000.00000 00000.000000 00000.000000 0 00000000000000"
+    };
+    mask::apply(&digits, pattern, pad)
+}
+
 /// Generates a valid random Brazilian bank slip (boleto) number: a 47-digit
 /// cobrança bancária linha digitável that passes [`is_valid`].
 ///
@@ -345,6 +379,103 @@ pub fn generate() -> String {
         "{}{}{}{}{}{}{}{}{}",
         field0_4, field4_9, check1, field10_20, check2, field21_31, check3, dv, field33_47
     )
+}
+
+/// Parameters of [`generate_with_params`].
+#[derive(Debug, Clone, Default)]
+pub struct GenerateBoletoParams {
+    /// `"bancario"` (the default) or `"arrecadacao"`.
+    pub boleto_type: Option<String>,
+}
+
+/// Generates a valid random boleto of a given type: a 47-digit linha digitável
+/// de cobrança bancária, or a 48-digit one de arrecadação.
+///
+/// The boleto bancário is always in reais, and its due date factor is `0000`
+/// (no due date) or a number from 1000 to 9999.
+///
+/// # Examples
+///
+/// ```
+/// use brazilian_utils::boleto::{generate_with_params, get_info, GenerateBoletoParams};
+///
+/// let boleto = generate_with_params(Some(GenerateBoletoParams {
+///     boleto_type: Some("arrecadacao".to_string()),
+/// }));
+/// assert_eq!(boleto.len(), 48);
+/// assert!(get_info(&boleto, None).is_some());
+/// ```
+pub fn generate_with_params(params: Option<GenerateBoletoParams>) -> String {
+    match params.and_then(|p| p.boleto_type).as_deref() {
+        Some("arrecadacao") => generate_arrecadacao(),
+        _ => generate_bancario(),
+    }
+}
+
+/// `length` random digits.
+fn random_digits(length: usize) -> String {
+    let mut rng = rand::thread_rng();
+    (0..length)
+        .map(|_| char::from(b'0' + rng.gen_range(0..=9u8)))
+        .collect()
+}
+
+fn generate_bancario() -> String {
+    let field1 = format!("{}9{}", random_digits(3), random_digits(5));
+    let field2 = random_digits(10);
+    let field3 = random_digits(10);
+    // 999 stands for a boleto without due date.
+    let factor = match rand::thread_rng().gen_range(999..=9999) {
+        999 => 0,
+        factor => factor,
+    };
+    let tail = format!("{:04}{}", factor, random_digits(10));
+
+    let check_digit = get_mod11(&format!(
+        "{}{}{}{}{}",
+        &field1[..4],
+        tail,
+        &field1[4..],
+        field2,
+        field3
+    ));
+
+    format!(
+        "{}{}{}{}{}{}{}{}",
+        field1,
+        get_mod10(&field1),
+        field2,
+        get_mod10(&field2),
+        field3,
+        get_mod10(&field3),
+        check_digit,
+        tail
+    )
+}
+
+fn generate_arrecadacao() -> String {
+    let mut rng = rand::thread_rng();
+    // Third digit: 6 and 7 use modulo 10, 8 and 9 use modulo 11.
+    let identifier = rng.gen_range(6..=9);
+    let check_digit = if identifier <= 7 {
+        get_mod10
+    } else {
+        get_mod11_arrecadacao
+    };
+
+    let head = format!("8{}{}", rng.gen_range(1..=7), identifier);
+    let body = random_digits(40);
+    let barcode = format!(
+        "{}{}{}",
+        head,
+        check_digit(&format!("{}{}", head, body)),
+        body
+    );
+
+    (0..4)
+        .map(|i| &barcode[i * 11..(i + 1) * 11])
+        .map(|block| format!("{}{}", block, check_digit(block)))
+        .collect()
 }
 
 // PUBLIC API
@@ -938,6 +1069,37 @@ mod tests {
             "-./",
         ] {
             assert_eq!(get_info(value, None), None, "{value:?}");
+        }
+    }
+
+    #[test]
+    fn test_format_with_options() {
+        let pad = |pad| Some(FormatBoletoOptions { pad: Some(pad) });
+        assert_eq!(
+            format_with_options("104914", pad(true)),
+            "00000.00000 00000.000000 00000.000000 0 00000000104914"
+        );
+        assert_eq!(format_with_options("104914", pad(false)), format("104914"));
+        assert_eq!(format_with_options("104914", None), format("104914"));
+        assert_eq!(format_with_options("", pad(true)), "");
+        assert_eq!(format_with_options("abc", pad(true)), "");
+    }
+
+    #[test]
+    fn test_generate_with_params() {
+        for _ in 0..200 {
+            let boleto = generate_with_params(None);
+            assert_eq!(boleto.len(), 47);
+            assert_eq!(&boleto[3..4], "9");
+            assert!(is_valid(&boleto), "{}", boleto);
+            assert!(get_info(&boleto, None).is_some(), "{}", boleto);
+
+            let boleto = generate_with_params(Some(GenerateBoletoParams {
+                boleto_type: Some("arrecadacao".to_string()),
+            }));
+            assert_eq!(boleto.len(), 48);
+            let info = get_info(&boleto, None).expect("a valid boleto");
+            assert_eq!(info.boleto_type.as_deref(), Some("arrecadacao"));
         }
     }
 }

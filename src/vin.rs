@@ -95,6 +95,60 @@ pub fn is_valid(value: &str) -> bool {
     chars[8] == expected_char
 }
 
+/// Options of [`is_valid_with_options`].
+#[derive(Debug, Clone, Default)]
+pub struct IsValidVinOptions {
+    /// Also checks the check digit and the model year character of the North
+    /// American rule. Default: `false`.
+    pub check_digit: Option<bool>,
+}
+
+/// Validates the structure of a VIN (chassi): 17 letters or digits, without
+/// `I`, `O` and `Q`, and not all the same.
+///
+/// Case and surrounding spaces are ignored. Unlike [`is_valid`], the check
+/// digit is only checked when `options` asks for it: Brazilian rules do not
+/// require one, and many VINs of cars made in Brazil do not follow it.
+///
+/// # Examples
+///
+/// ```
+/// use brazilian_utils::vin::{is_valid_with_options, IsValidVinOptions};
+///
+/// let check_digit = || Some(IsValidVinOptions { check_digit: Some(true) });
+/// assert!(is_valid_with_options("1HGCM82633A004353", None));
+/// assert!(!is_valid_with_options("1HGCM82633A004353", check_digit()));
+/// assert!(is_valid_with_options("1HGCM82633A004352", check_digit()));
+/// ```
+pub fn is_valid_with_options(value: &str, options: Option<IsValidVinOptions>) -> bool {
+    let vin: Vec<char> = value.trim().to_ascii_uppercase().chars().collect();
+    if vin.len() != WEIGHTS.len() || vin.iter().all(|c| *c == vin[0]) {
+        return false;
+    }
+
+    let values: Option<Vec<u32>> = vin.iter().map(|c| transliterate(*c)).collect();
+    let values = match values {
+        Some(values) => values,
+        None => return false,
+    };
+
+    if !options.and_then(|o| o.check_digit).unwrap_or(false) {
+        return true;
+    }
+
+    // Position 10 is the model year, which never uses these.
+    if matches!(vin[9], 'U' | 'Z' | '0') {
+        return false;
+    }
+
+    let sum: u32 = values.iter().zip(WEIGHTS).map(|(v, w)| v * w).sum();
+    let expected = match sum % 11 {
+        10 => 'X',
+        remainder => char::from(b'0' + remainder as u8),
+    };
+    vin[8] == expected
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -109,5 +163,38 @@ mod tests {
         assert!(!is_valid("1HGCM82633A00435"));
         assert!(!is_valid("00000000000000000"));
         assert!(!is_valid(""));
+    }
+
+    #[test]
+    fn test_is_valid_with_options() {
+        let check_digit = |check_digit| {
+            Some(IsValidVinOptions {
+                check_digit: Some(check_digit),
+            })
+        };
+        assert!(is_valid_with_options(" 1hgcm82633a004352 ", None));
+        assert!(is_valid_with_options(
+            "1M8GDM9AXKP042788",
+            check_digit(true)
+        ));
+        assert!(is_valid_with_options(
+            "1HGCM82633A004353",
+            check_digit(false)
+        ));
+        assert!(!is_valid_with_options(
+            "1HGCM82633A004353",
+            check_digit(true)
+        ));
+        for value in [
+            "",
+            "1HGCM82633A00435",
+            "1HGCM82633A0043522",
+            "1HGCM8263IA004352",
+            "11111111111111111",
+            "1HGCM82633A00435é",
+            "1HGCM-82633A00435",
+        ] {
+            assert!(!is_valid_with_options(value, None), "{}", value);
+        }
     }
 }

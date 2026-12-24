@@ -4,6 +4,7 @@
 //! Data source: MDIC, NBS 2.0; see `src/data/nbs.json` for provenance. Only
 //! complete codes are included (chapter, position and subposition headings are
 //! not in the table).
+use crate::mask;
 use regex::Regex;
 use serde::Deserialize;
 use std::collections::HashMap;
@@ -86,6 +87,29 @@ fn apply_grouped_mask(digits: &str, group_sizes: &[usize], separators: &[&str]) 
 /// ```
 pub fn format(value: &str) -> String {
     apply_grouped_mask(&parse(value), &[1, 4, 2, 2], &[".", ".", "."])
+}
+
+/// Options of [`format_with_options`].
+#[derive(Debug, Clone, Default)]
+pub struct FormatNbsOptions {
+    /// Completes the value with zeros on the left. Default: `false`.
+    pub pad: Option<bool>,
+}
+
+/// Formats an NBS code like [`format()`], with options.
+///
+/// # Examples
+///
+/// ```
+/// use brazilian_utils::nbs::{format_with_options, FormatNbsOptions};
+///
+/// let options = FormatNbsOptions { pad: Some(true) };
+/// assert_eq!(format_with_options("1011100", Some(options)), "0.0101.11.00");
+/// assert_eq!(format_with_options("", None), "");
+/// ```
+pub fn format_with_options(value: &str, options: Option<FormatNbsOptions>) -> String {
+    let pad = options.and_then(|o| o.pad).unwrap_or(false);
+    mask::apply(&mask::only_digits(value), "0.0000.00.00", pad)
 }
 
 /// Removes NBS formatting and keeps only digits, capped to 9 digits. Nothing
@@ -268,5 +292,18 @@ mod tests {
             assert!(is_valid(code), "{code}");
             assert_eq!(get(code).unwrap().code, *code);
         }
+    }
+
+    #[test]
+    fn test_format_with_options() {
+        let pad = |pad| Some(FormatNbsOptions { pad: Some(pad) });
+        assert_eq!(format_with_options("1011100", pad(true)), "0.0101.11.00");
+        assert_eq!(
+            format_with_options("1011100", pad(false)),
+            format("1011100")
+        );
+        assert_eq!(format_with_options("1011100", None), format("1011100"));
+        assert_eq!(format_with_options("", pad(true)), "");
+        assert_eq!(format_with_options("abc", pad(true)), "");
     }
 }

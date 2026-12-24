@@ -1,3 +1,5 @@
+use crate::mask;
+
 /// CBO (Classificação Brasileira de Ocupações) utilities.
 ///
 /// Data source: MTE's official CBO 2002 occupation list; see
@@ -173,6 +175,29 @@ pub fn format(value: &str) -> String {
     apply_grouped_mask(&parse(value), &[4, 2], &["-"])
 }
 
+/// Options of [`format_with_options`].
+#[derive(Debug, Clone, Default)]
+pub struct FormatCboOptions {
+    /// Completes the value with zeros on the left. Default: `false`.
+    pub pad: Option<bool>,
+}
+
+/// Formats a CBO code like [`format()`], with options.
+///
+/// # Examples
+///
+/// ```
+/// use brazilian_utils::cbo::{format_with_options, FormatCboOptions};
+///
+/// let options = FormatCboOptions { pad: Some(true) };
+/// assert_eq!(format_with_options("2405", Some(options)), "0024-05");
+/// assert_eq!(format_with_options("", None), "");
+/// ```
+pub fn format_with_options(value: &str, options: Option<FormatCboOptions>) -> String {
+    let pad = options.and_then(|o| o.pad).unwrap_or(false);
+    mask::apply(&mask::only_digits(value), "0000-00", pad)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -235,5 +260,15 @@ mod tests {
         for (value, expected) in cases {
             assert_eq!(format(value), expected, "{value:?}");
         }
+    }
+
+    #[test]
+    fn test_format_with_options() {
+        let pad = |pad| Some(FormatCboOptions { pad: Some(pad) });
+        assert_eq!(format_with_options("2405", pad(true)), "0024-05");
+        assert_eq!(format_with_options("2405", pad(false)), format("2405"));
+        assert_eq!(format_with_options("2405", None), format("2405"));
+        assert_eq!(format_with_options("", pad(true)), "");
+        assert_eq!(format_with_options("abc", pad(true)), "");
     }
 }
