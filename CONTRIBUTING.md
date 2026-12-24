@@ -159,9 +159,9 @@ When adding a new Brazilian document or utility:
 2. Add module declaration in `src/lib.rs`: `pub mod new_module;`
 3. Implement the following functions (as applicable):
    - `is_valid()` - Validation
-   - `format_*()` - Formatting
+   - `format()` - Formatting
    - `generate()` - Random generation
-   - `remove_symbols()` - Symbol removal
+   - `parse()` - Symbol removal
 4. Add comprehensive tests
 5. Add doc tests with examples
 6. Create a demo example in `examples/` directory
@@ -464,9 +464,9 @@ Ao adicionar um novo documento brasileiro ou utilitário:
 2. Adicione a declaração do módulo em `src/lib.rs`: `pub mod novo_modulo;`
 3. Implemente as seguintes funções (conforme aplicável):
    - `is_valid()` - Validação
-   - `format_*()` - Formatação
+   - `format()` - Formatação
    - `generate()` - Geração aleatória
-   - `remove_symbols()` - Remoção de símbolos
+   - `parse()` - Remoção de símbolos
 4. Adicione testes abrangentes
 5. Adicione doc tests com exemplos
 6. Crie um exemplo de demonstração no diretório `examples/`

@@ -112,8 +112,8 @@ use brazilian_utils::cpf;
 assert!(cpf::is_valid("11144477735"));
 
 // Formatar
-let formatado = cpf::format_cpf("11144477735");
-assert_eq!(formatado, Some("111.444.777-35".to_string()));
+let formatado = cpf::format("11144477735", None);
+assert_eq!(formatado, "111.444.777-35");
 
 // Completar com zeros à esquerda ou ocultar parte dos dígitos
 let opcoes = cpf::FormatCpfOptions { pad: Some(true), obfuscate: Some(true) };
@@ -136,8 +136,8 @@ use brazilian_utils::cnpj;
 assert!(cnpj::is_valid("03560714000142", None));
 
 // Formatar
-let formatado = cnpj::format_cnpj("03560714000142");
-assert_eq!(formatado, Some("03.560.714/0001-42".to_string()));
+let formatado = cnpj::format("03560714000142", None);
+assert_eq!(formatado, "03.560.714/0001-42");
 
 // Gerar CNPJ válido aleatório
 let numero_cnpj = cnpj::generate(None, None);
@@ -157,8 +157,8 @@ use brazilian_utils::cep;
 assert!(cep::is_valid("01310200"));
 
 // Formatar
-let formatado = cep::format_cep("01310200");
-assert_eq!(formatado, Some("01310-200".to_string()));
+let formatado = cep::format("01310200", None);
+assert_eq!(formatado, "01310-200");
 
 // Estado dono da faixa do CEP (sem acesso à internet)
 assert_eq!(cep::get_state("01310-200").unwrap().code, "SP");
@@ -212,8 +212,8 @@ let mercosul = license_plate::convert_to_mercosul("ABC1234");
 assert_eq!(mercosul, "ABC1C34".to_string());
 
 // Formatar
-let formatado = license_plate::format_license_plate("ABC1234");
-assert_eq!(formatado, Some("ABC-1234".to_string()));
+let formatado = license_plate::format("ABC1234");
+assert_eq!(formatado, "ABC-1234");
 ```
 
 #### VIN (Chassi do Veículo)
@@ -234,11 +234,11 @@ assert!(!vin::is_valid("1HGCM8263IA004352"));
 use brazilian_utils::currency;
 
 // Formatar como moeda (sem símbolo, conforme a referência do contrato)
-let formatado = currency::format_currency(1234.56);
-assert_eq!(formatado, Some("1.234,56".to_string()));
+let formatado = currency::format(1234.56, None);
+assert_eq!(formatado, "1.234,56");
 
 // Converter para texto
-let texto = currency::convert_real_to_text(1234.56);
+let texto = currency::convert_to_words(1234.56);
 assert_eq!(texto, "mil duzentos e trinta e quatro reais e cinquenta e seis centavos");
 
 // Converter um valor em texto para número
@@ -287,7 +287,7 @@ assert!(phone::is_valid_mobile("11994029275", None));
 assert!(phone::is_valid_landline("1635014415"));
 
 // Formatar (máscara do número assinante, XXXXX-XXXX)
-assert_eq!(phone::format_phone("988887777"), "98888-7777");
+assert_eq!(phone::format("988887777", None), "98888-7777");
 
 // Gerar aleatório
 let numero_telefone = phone::generate(Some("mobile"));
@@ -364,8 +364,8 @@ use brazilian_utils::voter_id;
 assert!(voter_id::is_valid("690847092828"));
 
 // Formatar
-let formatado = voter_id::format_voter_id("690847092828");
-assert_eq!(formatado, Some("6908 4709 28 28".to_string()));
+let formatado = voter_id::format("690847092828", None);
+assert_eq!(formatado, "6908 4709 28 28");
 
 // Gerar para um estado específico
 let titulo_sp = voter_id::generate(Some("SP")).unwrap();
@@ -381,8 +381,8 @@ use brazilian_utils::legal_process::{self, GenerateProcessoJuridicoParams};
 assert!(legal_process::is_valid("00020802520125150049"));
 
 // Formatar
-let formatado = legal_process::format_legal_process("00020802520125150049");
-assert_eq!(formatado, Some("0002080-25.2012.5.15.0049".to_string()));
+let formatado = legal_process::format("00020802520125150049", None);
+assert_eq!(formatado, "0002080-25.2012.5.15.0049");
 
 // Gerar aleatório para um órgão específico
 let processo = legal_process::generate(Some(GenerateProcessoJuridicoParams {
@@ -669,8 +669,8 @@ assert!(date_utils::is_holiday(Some(IsHolidayParams { date: Some(natal), uf: Non
 
 // Converter data para texto
 assert_eq!(
-    date_utils::convert_date_to_text("01/01/2024"),
-    Some("Primeiro de janeiro de dois mil e vinte e quatro".to_string())
+    date_utils::convert_to_words("01/01/2024"),
+    "primeiro de janeiro de dois mil e vinte e quatro"
 );
 
 // Verificar dia útil e listar os feriados do ano
@@ -683,20 +683,20 @@ assert!(date_utils::get_holidays(2024).iter().any(|h| h.name == "Natal"));
 | Módulo | Funções | Descrição |
 |--------|---------|-----------|  
 | `boleto` | `is_valid`, `validate`, `get_info`, `generate_with_params`, `format_with_options` | Validação de linha digitável de boleto |
-| `cep` | `is_valid`, `format`, `format_cep`, `remove_symbols`, `generate`, `get_address_info`, `get_info_by_address`, `get_address_from_cep`, `get_cep_information_from_address` | Validação de CEP e busca de endereço |
-| `cnh` | `is_valid_cnh` | Validação de CNH |
-| `cnpj` | `is_valid`, `validate`, `format`, `format_cnpj`, `remove_symbols`, `generate`, `hashdigit`, `compute_checksum`, `get_info`, `parse_with_version` | Validação de registro empresarial |
-| `cpf` | `is_valid`, `validate`, `format`, `format_cpf`, `remove_symbols`, `generate`, `hashdigit`, `compute_checksum`, `get_info`, `generate_for_state` | Validação de CPF |
-| `currency` | `format`, `parse_with_options`, `convert_to_words`, `format_currency`, `convert_real_to_text`, `number_to_words` | Formatação e conversão de moeda |
-| `date_utils` | `is_holiday`, `convert_date_to_text`, `convert_to_words_with_options` | Utilitários de data e verificação de feriados |
+| `cep` | `is_valid`, `format`, `parse`, `generate`, `get_address_info`, `get_info_by_address` | Validação de CEP e busca de endereço |
+| `cnh` | `is_valid` | Validação de CNH |
+| `cnpj` | `is_valid`, `validate`, `format`, `parse`, `generate`, `hashdigit`, `compute_checksum`, `get_info`, `parse_with_version` | Validação de registro empresarial |
+| `cpf` | `is_valid`, `validate`, `format`, `parse`, `generate`, `hashdigit`, `compute_checksum`, `get_info`, `generate_for_state` | Validação de CPF |
+| `currency` | `format`, `parse_with_options`, `convert_to_words`, `number_to_words` | Formatação e conversão de moeda |
+| `date_utils` | `is_holiday`, `get_holidays`, `get_holidays_by_state`, `is_business_day`, `convert_to_words` | Utilitários de data e verificação de feriados |
 | `email` | `is_valid` | Validação de email RFC 5322 |
 | `legal_nature` | `is_valid`, `get_description`, `list_all` | Códigos de natureza jurídica (92 códigos, Natureza Jurídica 2021) |
-| `legal_process` | `is_valid`, `format`, `format_legal_process`, `remove_symbols`, `generate`, `get_info` | Validação de número de processo |
-| `license_plate` | `is_valid`, `format`, `format_license_plate`, `remove_symbols`, `convert_to_mercosul`, `get_format`, `generate` | Placa de veículo (antiga/Mercosul) |
-| `phone` | `is_valid`, `format`, `format_phone`, `remove_symbols`, `generate`, `remove_international_dialing_code` | Validação de telefone |
-| `pis` | `is_valid`, `format`, `format_pis`, `remove_symbols`, `generate`, `checksum` | Número de integração social |
+| `legal_process` | `is_valid`, `format`, `parse`, `generate`, `get_info` | Validação de número de processo |
+| `license_plate` | `is_valid`, `format`, `parse`, `convert_to_mercosul`, `get_format`, `generate` | Placa de veículo (antiga/Mercosul) |
+| `phone` | `is_valid`, `format`, `parse`, `generate`, `remove_international_dialing_code` | Validação de telefone |
+| `pis` | `is_valid`, `format`, `parse`, `generate`, `checksum` | Número de integração social |
 | `renavam` | `is_valid`, `generate`, `calculate_checksum` | Número de registro de veículo |
-| `voter_id` | `is_valid`, `format`, `format_voter_id`, `generate`, `calculate_vd1`, `calculate_vd2`, `get_info` | Validação de título de eleitor |
+| `voter_id` | `is_valid`, `format`, `generate`, `calculate_vd1`, `calculate_vd2`, `get_info` | Validação de título de eleitor |
 
 ### Executando Testes
 
@@ -863,8 +863,8 @@ use brazilian_utils::cpf;
 assert!(cpf::is_valid("11144477735"));
 
 // Format
-let formatted = cpf::format_cpf("11144477735");
-assert_eq!(formatted, Some("111.444.777-35".to_string()));
+let formatted = cpf::format("11144477735", None);
+assert_eq!(formatted, "111.444.777-35");
 
 // Complete with zeros on the left or hide part of the digits
 let options = cpf::FormatCpfOptions { pad: Some(true), obfuscate: Some(true) };
@@ -887,8 +887,8 @@ use brazilian_utils::cnpj;
 assert!(cnpj::is_valid("03560714000142", None));
 
 // Format
-let formatted = cnpj::format_cnpj("03560714000142");
-assert_eq!(formatted, Some("03.560.714/0001-42".to_string()));
+let formatted = cnpj::format("03560714000142", None);
+assert_eq!(formatted, "03.560.714/0001-42");
 
 // Generate random valid CNPJ
 let cnpj_number = cnpj::generate(None, None);
@@ -908,8 +908,8 @@ use brazilian_utils::cep;
 assert!(cep::is_valid("01310200"));
 
 // Format
-let formatted = cep::format_cep("01310200");
-assert_eq!(formatted, Some("01310-200".to_string()));
+let formatted = cep::format("01310200", None);
+assert_eq!(formatted, "01310-200");
 
 // State that owns the CEP range (offline)
 assert_eq!(cep::get_state("01310-200").unwrap().code, "SP");
@@ -963,8 +963,8 @@ let mercosul = license_plate::convert_to_mercosul("ABC1234");
 assert_eq!(mercosul, "ABC1C34".to_string());
 
 // Format
-let formatted = license_plate::format_license_plate("ABC1234");
-assert_eq!(formatted, Some("ABC-1234".to_string()));
+let formatted = license_plate::format("ABC1234");
+assert_eq!(formatted, "ABC-1234");
 ```
 
 #### VIN (Vehicle Identification Number / chassi)
@@ -985,11 +985,11 @@ assert!(!vin::is_valid("1HGCM8263IA004352"));
 use brazilian_utils::currency;
 
 // Format as currency (no symbol, matching the contract's reference)
-let formatted = currency::format_currency(1234.56);
-assert_eq!(formatted, Some("1.234,56".to_string()));
+let formatted = currency::format(1234.56, None);
+assert_eq!(formatted, "1.234,56");
 
 // Convert to text
-let text = currency::convert_real_to_text(1234.56);
+let text = currency::convert_to_words(1234.56);
 assert_eq!(text, "mil duzentos e trinta e quatro reais e cinquenta e seis centavos");
 
 // Parse a BRL amount string back into a number
@@ -1038,7 +1038,7 @@ assert!(phone::is_valid_mobile("11994029275", None));
 assert!(phone::is_valid_landline("1635014415"));
 
 // Format (subscriber-number mask, XXXXX-XXXX)
-assert_eq!(phone::format_phone("988887777"), "98888-7777");
+assert_eq!(phone::format("988887777", None), "98888-7777");
 
 // Generate random
 let phone_number = phone::generate(Some("mobile"));
@@ -1115,8 +1115,8 @@ use brazilian_utils::voter_id;
 assert!(voter_id::is_valid("690847092828"));
 
 // Format
-let formatted = voter_id::format_voter_id("690847092828");
-assert_eq!(formatted, Some("6908 4709 28 28".to_string()));
+let formatted = voter_id::format("690847092828", None);
+assert_eq!(formatted, "6908 4709 28 28");
 
 // Generate for a specific state
 let voter_id_sp = voter_id::generate(Some("SP")).unwrap();
@@ -1132,8 +1132,8 @@ use brazilian_utils::legal_process::{self, GenerateProcessoJuridicoParams};
 assert!(legal_process::is_valid("00020802520125150049"));
 
 // Format
-let formatted = legal_process::format_legal_process("00020802520125150049");
-assert_eq!(formatted, Some("0002080-25.2012.5.15.0049".to_string()));
+let formatted = legal_process::format("00020802520125150049", None);
+assert_eq!(formatted, "0002080-25.2012.5.15.0049");
 
 // Generate random, for a specific segment (court)
 let process = legal_process::generate(Some(GenerateProcessoJuridicoParams {
@@ -1420,8 +1420,8 @@ assert!(date_utils::is_holiday(Some(IsHolidayParams { date: Some(christmas), uf:
 
 // Convert date to text
 assert_eq!(
-    date_utils::convert_date_to_text("01/01/2024"),
-    Some("Primeiro de janeiro de dois mil e vinte e quatro".to_string())
+    date_utils::convert_to_words("01/01/2024"),
+    "primeiro de janeiro de dois mil e vinte e quatro"
 );
 
 // Check business days and list a year's holidays
@@ -1434,20 +1434,20 @@ assert!(date_utils::get_holidays(2024).iter().any(|h| h.name == "Natal"));
 | Module | Functions | Description |
 |--------|-----------|-------------|
 | `boleto` | `is_valid`, `validate`, `get_info`, `generate_with_params`, `format_with_options` | Bank slip digitable line validation |
-| `cep` | `is_valid`, `format`, `format_cep`, `remove_symbols`, `generate`, `get_address_info`, `get_info_by_address`, `get_address_from_cep`, `get_cep_information_from_address` | Postal code validation and address lookup |
-| `cnh` | `is_valid_cnh` | Driver's license validation |
-| `cnpj` | `is_valid`, `validate`, `format`, `format_cnpj`, `remove_symbols`, `generate`, `hashdigit`, `compute_checksum`, `get_info`, `parse_with_version` | Company registration validation |
-| `cpf` | `is_valid`, `validate`, `format`, `format_cpf`, `remove_symbols`, `generate`, `hashdigit`, `compute_checksum`, `get_info`, `generate_for_state` | Individual taxpayer validation |
-| `currency` | `format`, `parse_with_options`, `convert_to_words`, `format_currency`, `convert_real_to_text`, `number_to_words` | Currency formatting and text conversion |
-| `date_utils` | `is_holiday`, `convert_date_to_text`, `convert_to_words_with_options` | Date utilities and holiday checking |
+| `cep` | `is_valid`, `format`, `parse`, `generate`, `get_address_info`, `get_info_by_address` | Postal code validation and address lookup |
+| `cnh` | `is_valid` | Driver's license validation |
+| `cnpj` | `is_valid`, `validate`, `format`, `parse`, `generate`, `hashdigit`, `compute_checksum`, `get_info`, `parse_with_version` | Company registration validation |
+| `cpf` | `is_valid`, `validate`, `format`, `parse`, `generate`, `hashdigit`, `compute_checksum`, `get_info`, `generate_for_state` | Individual taxpayer validation |
+| `currency` | `format`, `parse_with_options`, `convert_to_words`, `number_to_words` | Currency formatting and text conversion |
+| `date_utils` | `is_holiday`, `get_holidays`, `get_holidays_by_state`, `is_business_day`, `convert_to_words` | Date utilities and holiday checking |
 | `email` | `is_valid` | RFC 5322 email validation |
 | `legal_nature` | `is_valid`, `get_description`, `list_all` | Legal entity nature codes (92 codes, Natureza Jurídica 2021) |
-| `legal_process` | `is_valid`, `format`, `format_legal_process`, `remove_symbols`, `generate`, `get_info` | Legal process number validation |
-| `license_plate` | `is_valid`, `format`, `format_license_plate`, `remove_symbols`, `convert_to_mercosul`, `get_format`, `generate` | Vehicle license plate (old/Mercosul) |
-| `phone` | `is_valid`, `format`, `format_phone`, `remove_symbols`, `generate`, `remove_international_dialing_code` | Phone number validation |
-| `pis` | `is_valid`, `format`, `format_pis`, `remove_symbols`, `generate`, `checksum` | Social integration number |
+| `legal_process` | `is_valid`, `format`, `parse`, `generate`, `get_info` | Legal process number validation |
+| `license_plate` | `is_valid`, `format`, `parse`, `convert_to_mercosul`, `get_format`, `generate` | Vehicle license plate (old/Mercosul) |
+| `phone` | `is_valid`, `format`, `parse`, `generate`, `remove_international_dialing_code` | Phone number validation |
+| `pis` | `is_valid`, `format`, `parse`, `generate`, `checksum` | Social integration number |
 | `renavam` | `is_valid`, `generate`, `calculate_checksum` | Vehicle registration number |
-| `voter_id` | `is_valid`, `format`, `format_voter_id`, `generate`, `calculate_vd1`, `calculate_vd2`, `get_info` | Electoral registration validation |
+| `voter_id` | `is_valid`, `format`, `generate`, `calculate_vd1`, `calculate_vd2`, `get_info` | Electoral registration validation |
 
 ### Running Tests
 

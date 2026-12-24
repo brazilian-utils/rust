@@ -28,6 +28,7 @@ const WEIGHTS: [u32; 10] = [3, 2, 9, 8, 7, 6, 5, 4, 3, 2];
 /// assert_eq!(remove_symbols("987.654.321-03"), "98765432103");
 /// assert_eq!(remove_symbols("12345678900"), "12345678900");
 /// ```
+#[deprecated(note = "use `parse`")]
 pub fn remove_symbols(pis: &str) -> String {
     pis.replace(".", "").replace("-", "")
 }
@@ -127,6 +128,7 @@ pub fn is_valid(pis: &str) -> bool {
 /// assert_eq!(format_pis("98765432103"), Some("987.65432.10-3".to_string()));
 /// assert_eq!(format_pis("123"), None);
 /// ```
+#[deprecated(note = "use `format`")]
 pub fn format_pis(pis: &str) -> Option<String> {
     if pis.len() != 11 || !is_valid(pis) {
         return None;
@@ -240,6 +242,7 @@ pub fn parse(value: &str) -> String {
 }
 
 #[cfg(test)]
+#[allow(deprecated)] // the old names still work
 mod tests {
     use super::*;
 
