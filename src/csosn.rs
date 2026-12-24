@@ -1,5 +1,7 @@
 //! CSOSN (Código de Situação da Operação no Simples Nacional) utilities.
 
+use crate::mask;
+
 /// The 10 CSOSN codes of the official table (Ajuste SINIEF 07/2005 / NF-e
 /// MOC Tabela 5.3 Tabela B).
 const VALID_CODES: &[&str] = &[
@@ -9,8 +11,8 @@ const VALID_CODES: &[&str] = &[
 /// Validates if a CSOSN code is valid: one of the 10 codes of the official
 /// table.
 ///
-/// Accepts the bare 3 digits as a string, or a non-negative integer; a
-/// CSOSN has no printed grouping, so a masked value is rejected.
+/// Accepts the bare 3 digits, with or without white space around them; a CSOSN
+/// has no printed grouping, so a masked value is rejected.
 ///
 /// # Arguments
 ///
@@ -26,12 +28,12 @@ const VALID_CODES: &[&str] = &[
 /// use brazilian_utils::csosn::is_valid;
 ///
 /// assert!(is_valid("101"));
-/// assert!(is_valid("900"));
+/// assert!(is_valid(" 900 "));
 /// assert!(!is_valid("999"));
 /// assert!(!is_valid("1-01"));
 /// ```
 pub fn is_valid(value: &str) -> bool {
-    VALID_CODES.contains(&value)
+    VALID_CODES.contains(&value.trim_matches(mask::is_space))
 }
 
 #[cfg(test)]

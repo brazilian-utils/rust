@@ -635,11 +635,16 @@ fn registry() -> BTreeMap<&'static str, Adapter> {
         }),
         ("nfeKey.getInfo", |a| {
             ok(nfe_key::get_info(s(a, 0)?).map(|i| {
-                json!({
+                let site = i.authorization_site;
+                let mut info = json!({
                     "stateCode": i.state_code, "year": i.year, "month": i.month, "taxId": i.tax_id,
                     "model": i.model, "series": i.series, "number": i.number,
                     "emissionType": i.emission_type, "code": i.code, "checkDigit": i.check_digit,
-                })
+                });
+                if let Some(site) = site {
+                    info["authorizationSite"] = json!(site);
+                }
+                info
             }))
         }),
         ("nfeKey.isValid", |a| ok(nfe_key::is_valid(s(a, 0)?))),

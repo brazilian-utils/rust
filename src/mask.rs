@@ -85,6 +85,19 @@ pub(crate) fn digit_groups(value: &str, sizes: &[usize]) -> Option<String> {
     groups(value, sizes).filter(|read| read.bytes().all(|b| b.is_ascii_digit()))
 }
 
+/// Reads the code of a table, printed in groups of the given sizes. Bare digits
+/// may miss the zeros on the left.
+pub(crate) fn lookup_code(value: &str, sizes: &[usize]) -> Option<String> {
+    let value = value.trim_matches(is_space);
+    let is_bare = !value.is_empty() && value.bytes().all(|b| b.is_ascii_digit());
+    if is_bare {
+        let length = sizes.iter().sum();
+        digit_groups(&format!("{:0>length$}", value), sizes)
+    } else {
+        digit_groups(value, sizes)
+    }
+}
+
 /// Writes `value` into `pattern`, as far as the characters go.
 ///
 /// In the pattern, `0` takes the next character of the value, `*` takes it and
@@ -182,5 +195,14 @@ mod tests {
         assert!(is_repeated("111"));
         assert!(!is_repeated("112"));
         assert!(!is_repeated(""));
+    }
+
+    #[test]
+    fn test_lookup_code() {
+        assert_eq!(lookup_code(" 45 ", &[2, 2]), Some("0045".to_string()));
+        assert_eq!(lookup_code("12--34", &[2, 2]), Some("1234".to_string()));
+        assert_eq!(lookup_code("1-23", &[2, 2]), None);
+        assert_eq!(lookup_code("12345", &[2, 2]), None);
+        assert_eq!(lookup_code("", &[2, 2]), None);
     }
 }
