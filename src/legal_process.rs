@@ -3,23 +3,6 @@ use crate::mask;
 /// Legal process (processo jurídico) utilities for Brazilian legal system.
 use chrono::Datelike;
 use rand::Rng;
-use regex::Regex;
-use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
-use std::sync::OnceLock;
-
-/// Structure to hold legal process validation data for each organ.
-#[derive(Debug, Deserialize, Serialize)]
-struct OrgaoData {
-    id_tribunal: Vec<u32>,
-    id_foro: Vec<u32>,
-}
-
-/// Load legal process validation data from JSON.
-fn load_legal_process_data() -> HashMap<String, OrgaoData> {
-    const JSON_DATA: &str = include_str!("data/legal_process_ids.json");
-    serde_json::from_str(JSON_DATA).expect("Failed to parse legal_process_ids.json")
-}
 
 /// Removes specific symbols from a given legal process.
 ///
@@ -168,7 +151,9 @@ fn checksum(basenum: &str) -> String {
 
 /// Check if a legal process ID is valid.
 ///
-/// This function validates the format and checksum of a legal process ID.
+/// This function validates the format, the tribunal of the segment and the
+/// checksum of a legal process ID. White space, `.`, `-` and `/` are accepted
+/// between the printed groups.
 /// It does not verify if the legal process ID corresponds to a real legal process;
 /// it only validates the format of the string.
 ///
@@ -190,67 +175,23 @@ fn checksum(basenum: &str) -> String {
 /// assert_eq!(is_valid("00000000000000000000"), false);
 /// ```
 pub fn is_valid(legal_process_id: &str) -> bool {
-    let clean = remove_symbols(legal_process_id);
-
-    // Check length
-    if clean.len() != 20 || !clean.chars().all(|c| c.is_ascii_digit()) {
-        return false;
-    }
-
-    // Extract components
-    let nnnnnnn = &clean[0..7];
-    let dd = &clean[7..9];
-    let aaaa = &clean[9..13];
-    let j = &clean[13..14];
-    let tr = &clean[14..16];
-    let oooo = &clean[16..20];
-
-    // Parse components
-    let j_num = match j.parse::<u32>() {
-        Ok(n) => n,
-        Err(_) => return false,
-    };
-
-    let tr_num = match tr.parse::<u32>() {
-        Ok(n) => n,
-        Err(_) => return false,
-    };
-
-    let oooo_num = match oooo.parse::<u32>() {
-        Ok(n) => n,
-        Err(_) => return false,
-    };
-
-    // Load validation data
-    let data = load_legal_process_data();
-    let orgao_key = format!("orgao_{}", j_num);
-
-    // Check if orgao exists
-    let orgao_data = match data.get(&orgao_key) {
-        Some(d) => d,
+    let digits = match mask::digit_groups(legal_process_id, &[7, 2, 4, 1, 2, 4]) {
+        Some(digits) => digits,
         None => return false,
     };
 
-    // Validate tribunal and foro
-    let valid_process =
-        orgao_data.id_tribunal.contains(&tr_num) && orgao_data.id_foro.contains(&oooo_num);
-
-    if !valid_process {
-        return false;
-    }
-
-    // Validate checksum
-    let base_for_checksum = format!("{}{}{}{}{}", nnnnnnn, aaaa, j, tr, oooo);
-    let expected_dd = checksum(&base_for_checksum);
-
-    dd == expected_dd
+    let segment = digits[13..14].parse().unwrap_or(0);
+    let is_known = digits[14..16]
+        .parse()
+        .is_ok_and(|tribunal| tribunals(segment).contains(&tribunal));
+    is_known && checksum(&format!("{}{}", &digits[..7], &digits[9..])) == digits[7..9]
 }
 
 /// Parameters for [`generate`].
 #[derive(Debug, Clone, Default)]
 pub struct GenerateProcessoJuridicoParams {
     /// The year for the legal process ID (default is the current year).
-    /// The year should not be in the past.
+    /// The year should not be in the past, nor after 9999.
     pub year: Option<i32>,
     /// The organization/segment code (1-9) for the legal process ID.
     pub court: Option<u32>,
@@ -288,38 +229,23 @@ pub fn generate(options: Option<GenerateProcessoJuridicoParams>) -> Option<Strin
     let year = opts.year.unwrap_or(current_year);
 
     // Validate year (not in the past)
-    if year < current_year {
+    if !(current_year..=9999).contains(&year) {
         return None;
     }
 
-    // Random orgao if not provided
     let mut rng = rand::thread_rng();
     let orgao = orgao.unwrap_or_else(|| rng.gen_range(1..=9));
-
-    // Validate orgao (1-9)
-    if !(1..=9).contains(&orgao) {
+    let tribunals = tribunals(orgao);
+    if tribunals.is_empty() {
         return None;
     }
 
-    // Load validation data
-    let data = load_legal_process_data();
-    let orgao_key = format!("orgao_{}", orgao);
-
-    let orgao_data = data.get(&orgao_key)?;
-
-    // Generate random components
     let nnnnnnn = format!("{:07}", rng.gen_range(0..10000000));
+    let tr = format!("{:02}", tribunals[rng.gen_range(0..tribunals.len())]);
+    let oooo = format!("{:04}", rng.gen_range(0..10000));
 
-    // Pick random tribunal and foro
-    let tr_idx = rng.gen_range(0..orgao_data.id_tribunal.len());
-    let tr = format!("{:02}", orgao_data.id_tribunal[tr_idx]);
-
-    let foro_idx = rng.gen_range(0..orgao_data.id_foro.len());
-    let oooo = format!("{:04}", orgao_data.id_foro[foro_idx]);
-
-    // Calculate checksum
-    let base_for_checksum = format!("{}{}{}{}{}", nnnnnnn, year, orgao, tr, oooo);
-    let dd = checksum(&base_for_checksum);
+    let base = format!("{}{}{}{}{}", nnnnnnn, year, orgao, tr, oooo);
+    let dd = checksum(&base);
 
     Some(format!("{}{}{}{}{}{}", nnnnnnn, dd, year, orgao, tr, oooo))
 }
@@ -339,16 +265,16 @@ const SEGMENTS: [&str; 9] = [
 
 /// Whether a tribunal (`TR`) exists in a segment (`J`), per CNJ Resolução
 /// 65/2008. `00` is the superior court of the segment and `90` its council.
-fn is_known_tribunal(segment: u32, tribunal: u32) -> bool {
+fn tribunals(segment: u32) -> Vec<u32> {
     match segment {
-        1..=3 => tribunal == 0,
-        4 => matches!(tribunal, 1..=6 | 90),
-        5 => matches!(tribunal, 0..=24 | 90),
-        6 => tribunal <= 27,
-        7 => tribunal <= 12,
-        8 => matches!(tribunal, 1..=27),
-        9 => matches!(tribunal, 13 | 21 | 26),
-        _ => false,
+        1..=3 => vec![0],
+        4 => (1..=6).chain([90]).collect(),
+        5 => (0..=24).chain([90]).collect(),
+        6 => (0..=27).collect(),
+        7 => (0..=12).collect(),
+        8 => (1..=27).collect(),
+        9 => vec![13, 21, 26],
+        _ => Vec::new(),
     }
 }
 
@@ -401,34 +327,18 @@ pub struct LegalProcessInfo {
 /// assert_eq!(get_info("123"), None);
 /// ```
 pub fn get_info(legal_process_id: &str) -> Option<LegalProcessInfo> {
-    static FORMAT: OnceLock<Regex> = OnceLock::new();
-    let format = FORMAT.get_or_init(|| {
-        Regex::new(concat!(
-            r"^[0-9]{7}[\s.\-/]*[0-9]{2}[\s.\-/]*[0-9]{4}[\s.\-/]*[0-9]",
-            r"[\s.\-/]*[0-9]{2}[\s.\-/]*[0-9]{4}$"
-        ))
-        .expect("Invalid legal process regex")
-    });
-    if !format.is_match(legal_process_id.trim()) {
+    if !is_valid(legal_process_id) {
         return None;
     }
 
-    let digits: String = legal_process_id
-        .chars()
-        .filter(|c| c.is_ascii_digit())
-        .collect();
-    let segment: u32 = digits[13..14].parse().ok()?;
-    let tribunal: u32 = digits[14..16].parse().ok()?;
-    let base = format!("{}{}", &digits[0..7], &digits[9..]);
-    if !is_known_tribunal(segment, tribunal) || checksum(&base) != digits[7..9] {
-        return None;
-    }
+    let digits = mask::only_digits(legal_process_id);
+    let segment: usize = digits[13..14].parse().ok()?;
 
     Some(LegalProcessInfo {
         sequential_number: digits[0..7].to_string(),
         check_digits: digits[7..9].to_string(),
         year: digits[9..13].parse().ok()?,
-        segment: SEGMENTS[segment as usize - 1].to_string(),
+        segment: SEGMENTS[segment - 1].to_string(),
         segment_code: digits[13..14].to_string(),
         tribunal_code: digits[14..16].to_string(),
         origin_unit: digits[16..].to_string(),
@@ -926,5 +836,36 @@ mod tests {
         let pad = || Some(FormatProcessoJuridicoOptions { pad: Some(true) });
         assert_eq!(format("2520125150049", pad()), "0000000-25.2012.5.15.0049");
         assert_eq!(format("", pad()), "");
+    }
+
+    #[test]
+    fn test_is_valid_checks_groups_and_tribunal() {
+        let with_check_digits = |segment: &str, tribunal: &str| {
+            let base = format!("0000001{}{}{}0001", 2024, segment, tribunal);
+            format!("{}{}{}", &base[..7], checksum(&base), &base[7..])
+        };
+        assert!(is_valid(&with_check_digits("1", "00")));
+        assert!(is_valid(&with_check_digits("4", "06")));
+        assert!(is_valid(&with_check_digits("5", "90")));
+        assert!(!is_valid(&with_check_digits("4", "07")));
+        assert!(!is_valid(&with_check_digits("8", "00")));
+        assert!(!is_valid(&with_check_digits("9", "12")));
+
+        let id = with_check_digits("8", "26");
+        assert!(is_valid(&format!(" {}-{} ", &id[..7], &id[7..])));
+        assert!(!is_valid(&format!("{}-{}", &id[..6], &id[6..])));
+        assert!(!is_valid(&format!("{}a", id)));
+    }
+
+    #[test]
+    fn test_generate_limits_the_year() {
+        let params = |year| {
+            Some(GenerateProcessoJuridicoParams {
+                year: Some(year),
+                court: None,
+            })
+        };
+        assert_eq!(generate(params(9999)).unwrap().len(), 20);
+        assert_eq!(generate(params(10000)), None);
     }
 }

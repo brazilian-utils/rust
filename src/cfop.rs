@@ -33,27 +33,6 @@ fn table() -> &'static HashMap<String, String> {
     })
 }
 
-/// Normalizes a CFOP input into its bare 4-digit form, rejecting anything
-/// not written in an accepted form (4 digits, `N.NNN` with a single
-/// separator, or a plain non-negative integer string). Nothing is padded,
-/// since no CFOP starts with a zero.
-fn normalize(value: &str) -> Option<String> {
-    if value.len() == 4 && value.chars().all(|c| c.is_ascii_digit()) {
-        return Some(value.to_string());
-    }
-
-    let chars: Vec<char> = value.chars().collect();
-    if chars.len() == 5
-        && chars[0].is_ascii_digit()
-        && matches!(chars[1], ' ' | '.' | '-' | '/')
-        && chars[2..5].iter().all(|c| c.is_ascii_digit())
-    {
-        return Some(format!("{}{}{}{}", chars[0], chars[2], chars[3], chars[4]));
-    }
-
-    None
-}
-
 /// Removes CFOP formatting and keeps only digits, capped to 4 digits.
 /// Nothing is padded.
 ///
@@ -86,7 +65,7 @@ pub fn parse(value: &str) -> String {
 /// assert!(!is_valid(""));
 /// ```
 pub fn is_valid(value: &str) -> bool {
-    match normalize(value) {
+    match mask::digit_groups(value, &[1, 3]) {
         Some(code) => table().contains_key(&code),
         None => false,
     }
@@ -111,7 +90,7 @@ pub struct Cfop {
 /// assert_eq!(get("1100"), None);
 /// ```
 pub fn get(value: &str) -> Option<Cfop> {
-    let code = normalize(value)?;
+    let code = mask::digit_groups(value, &[1, 3])?;
     table().get(&code).map(|description| Cfop {
         code,
         description: description.clone(),
@@ -243,5 +222,12 @@ mod tests {
         assert_eq!(format_with_options("102", None), format("102"));
         assert_eq!(format_with_options("", pad(true)), "");
         assert_eq!(format_with_options("abc", pad(true)), "");
+    }
+
+    #[test]
+    fn test_is_valid_with_separators() {
+        assert!(is_valid(" 5..102 "));
+        assert!(!is_valid("51-02"));
+        assert!(!is_valid("5102-"));
     }
 }
