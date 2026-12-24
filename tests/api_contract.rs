@@ -314,7 +314,7 @@ fn registry() -> BTreeMap<&'static str, Adapter> {
             ok(date_utils::add_business_days(day(a, 0)?, signed(a, 1)?, options).map(date))
         }),
         ("date.convertToWords", |a| {
-            ok(date_utils::convert_to_words(s(a, 0)?))
+            ok(date_utils::convert_to_words(&date_text(a, 0)?))
         }),
         ("date.differenceInBusinessDays", |a| {
             let options = business_day_options(a, 2)?;
@@ -850,11 +850,21 @@ fn day(args: &[Value], i: usize) -> Result<NaiveDate, CallError> {
     to_date(argument(args, i)?, &format!("argument {i}"))
 }
 
+/// A date argument: `{"$date": "2024-01-02"}`. A date in text is not a date.
 fn to_date(value: &Value, what: &str) -> Result<NaiveDate, CallError> {
     value
-        .as_str()
+        .get("$date")
+        .and_then(Value::as_str)
         .and_then(|v| v.parse().ok())
         .ok_or_else(|| wrong_type(what, "NaiveDate", value))
+}
+
+/// A date in text, or a date value in the text of `NaiveDate::to_string`.
+fn date_text(args: &[Value], i: usize) -> Result<String, CallError> {
+    match argument(args, i)?.get("$date") {
+        Some(_) => day(args, i).map(date),
+        None => s(args, i).map(str::to_string),
+    }
 }
 
 fn business_day_options(
