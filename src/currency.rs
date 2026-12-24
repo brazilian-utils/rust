@@ -290,6 +290,7 @@ fn magnitude_to_words(n: u64) -> String {
 /// assert_eq!(format_currency(0.0), Some("0,00".to_string()));
 /// assert_eq!(format_currency(-9876.54), Some("-9.876,54".to_string()));
 /// ```
+#[deprecated(note = "use `format`")]
 pub fn format_currency(value: f64) -> Option<String> {
     if !value.is_finite() {
         return None;
@@ -602,6 +603,7 @@ fn written_cents(value: f64) -> Option<i64> {
 /// assert_eq!(convert_real_to_text(2.50), "dois reais e cinquenta centavos");
 /// assert_eq!(convert_real_to_text(1000000.00), "um milhão de reais");
 /// ```
+#[deprecated(note = "use `convert_to_words`")]
 pub fn convert_real_to_text(value: f64) -> String {
     let is_negative = value < 0.0;
     let abs_value = value.abs();
@@ -723,6 +725,7 @@ pub fn convert_to_words(value: f64) -> String {
 }
 
 #[cfg(test)]
+#[allow(deprecated)] // the old names still work
 mod tests {
     use super::*;
 

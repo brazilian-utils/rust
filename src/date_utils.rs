@@ -60,6 +60,7 @@ fn get_month_name(month: u32) -> &'static str {
 /// );
 /// assert_eq!(convert_date_to_text("invalid"), None);
 /// ```
+#[deprecated(note = "use `convert_to_words`")]
 pub fn convert_date_to_text(date: &str) -> Option<String> {
     // Check format with regex
     let parts: Vec<&str> = date.split('/').collect();
@@ -580,6 +581,7 @@ fn get_weekday_name(weekday: Weekday) -> &'static str {
 }
 
 #[cfg(test)]
+#[allow(deprecated)] // the old names still work
 mod tests {
     use super::*;
 

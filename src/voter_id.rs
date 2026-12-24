@@ -98,6 +98,7 @@ pub fn parse(value: &str) -> String {
 ///
 /// assert_eq!(remove_symbols("6908 4709 28 28"), "690847092828");
 /// ```
+#[deprecated(note = "use `parse`")]
 pub fn remove_symbols(value: &str) -> String {
     value
         .chars()
@@ -126,6 +127,7 @@ pub fn remove_symbols(value: &str) -> String {
 /// assert_eq!(format_voter_id("163204010922"), Some("1632 0401 09 22".to_string()));
 /// assert_eq!(format_voter_id("123456789012"), None);
 /// ```
+#[deprecated(note = "use `format`")]
 pub fn format_voter_id(voter_id: &str) -> Option<String> {
     if read_digits(voter_id).as_deref() != Some(voter_id) || !is_valid(voter_id) {
         return None;
@@ -415,6 +417,7 @@ pub fn get_info(voter_id: &str) -> Option<VoterIdInfo> {
 }
 
 #[cfg(test)]
+#[allow(deprecated)] // the old names still work
 mod tests {
     use super::*;
 

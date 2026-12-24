@@ -1,4 +1,4 @@
-use brazilian_utils::date_utils::{convert_date_to_text, is_holiday, IsHolidayParams};
+use brazilian_utils::date_utils::{convert_to_words, is_holiday, IsHolidayParams};
 use chrono::NaiveDate;
 
 fn main() {
@@ -6,22 +6,10 @@ fn main() {
 
     // Conversão de datas para texto
     println!("1. Conversão de datas para texto:");
-    println!(
-        "   01/01/2024: {:?}",
-        convert_date_to_text("01/01/2024").unwrap()
-    );
-    println!(
-        "   15/08/1990: {:?}",
-        convert_date_to_text("15/08/1990").unwrap()
-    );
-    println!(
-        "   25/12/2000: {:?}",
-        convert_date_to_text("25/12/2000").unwrap()
-    );
-    println!(
-        "   07/09/2024: {:?}\n",
-        convert_date_to_text("07/09/2024").unwrap()
-    );
+    println!("   01/01/2024: {:?}", convert_to_words("01/01/2024"));
+    println!("   15/08/1990: {:?}", convert_to_words("15/08/1990"));
+    println!("   25/12/2000: {:?}", convert_to_words("25/12/2000"));
+    println!("   07/09/2024: {:?}\n", convert_to_words("07/09/2024"));
 
     // Verificação de feriados nacionais
     println!("2. Verificação de feriados nacionais:");

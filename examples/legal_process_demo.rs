@@ -6,20 +6,16 @@ fn main() {
     // Example 1: Remove symbols
     println!("1. Remove Symbols:");
     let formatted_id = "6439067-89.2023.4.04.5902";
-    let clean_id = legal_process::remove_symbols(formatted_id);
+    let clean_id = legal_process::parse(formatted_id);
     println!("   Input:  {}", formatted_id);
     println!("   Output: {}\n", clean_id);
 
     // Example 2: Format legal process ID
     println!("2. Format Legal Process ID:");
     let unformatted = "23141945820055070079";
-    match legal_process::format_legal_process(unformatted) {
-        Some(formatted) => {
-            println!("   Input:  {}", unformatted);
-            println!("   Output: {}", formatted);
-        }
-        None => println!("   Invalid ID: {}", unformatted),
-    }
+    let formatted = legal_process::format(unformatted, None);
+    println!("   Input:  {}", unformatted);
+    println!("   Output: {}", formatted);
     println!();
 
     // Example 3: Validate legal process IDs
@@ -62,7 +58,7 @@ fn main() {
     // Generate with current year and random orgao
     match legal_process::generate(None) {
         Some(id) => {
-            let formatted = legal_process::format_legal_process(&id).unwrap();
+            let formatted = legal_process::format(&id, None);
             println!("   Current year, random orgao: {}", formatted);
         }
         None => println!("   Failed to generate ID"),
@@ -75,7 +71,7 @@ fn main() {
             court: Some(orgao),
         })) {
             Some(id) => {
-                let formatted = legal_process::format_legal_process(&id).unwrap();
+                let formatted = legal_process::format(&id, None);
                 println!("   Orgao {}: {}", orgao, formatted);
             }
             None => println!("   Failed to generate ID for orgao {}", orgao),

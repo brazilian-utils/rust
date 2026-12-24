@@ -55,6 +55,7 @@ pub mod vin;
 pub mod voter_id;
 
 #[cfg(test)]
+#[allow(deprecated)] // the old names still work
 mod tests {
     use super::*;
 
