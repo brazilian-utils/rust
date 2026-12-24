@@ -458,10 +458,6 @@ fn format_with_thousands_separator(mut num: i64) -> String {
 /// assert_eq!(convert_real_to_text(1000000.00), "um milhão de reais");
 /// ```
 pub fn convert_real_to_text(value: f64) -> String {
-    if value == 0.0 || value.abs() < 0.005 {
-        return "zero reais".to_string();
-    }
-
     let is_negative = value < 0.0;
     let abs_value = value.abs();
 
@@ -470,6 +466,12 @@ pub fn convert_real_to_text(value: f64) -> String {
     // 28.999999999999996) without masking a genuine 3rd-decimal digit, which
     // contributes at least 0.1 to the fractional part here.
     let total_cents = (abs_value * 100.0 + 1e-9).floor() as i64;
+
+    // Nothing left after truncating: zero has no sign.
+    if total_cents == 0 && !value.is_nan() {
+        return "zero reais".to_string();
+    }
+
     let reais = total_cents / 100;
     let centavos = total_cents % 100;
 
@@ -735,5 +737,25 @@ mod tests {
             Some("1.000.000,01".to_string())
         );
         assert_eq!(format_currency(-10.1), Some("-10,10".to_string()));
+    }
+
+    #[test]
+    fn test_format_currency_negative_that_rounds_to_zero_has_no_sign() {
+        // Regression test for brazilian-utils/javascript#653.
+        for value in [-0.0, -0.001, -0.004, -1.5e-7] {
+            assert_eq!(format_currency(value), Some("0,00".to_string()), "{value}");
+        }
+        for value in [-0.006, -0.01] {
+            assert_eq!(format_currency(value), Some("-0,01".to_string()), "{value}");
+        }
+    }
+
+    #[test]
+    fn test_convert_real_to_text_below_one_cent_is_zero_without_sign() {
+        for value in [-0.0, -0.001, -0.006, -0.009, 0.004, 0.006, 0.009999999] {
+            assert_eq!(convert_real_to_text(value), "zero reais", "{value}");
+        }
+        assert_eq!(convert_real_to_text(-0.01), "menos um centavo");
+        assert_eq!(convert_real_to_text(f64::NAN), "");
     }
 }
