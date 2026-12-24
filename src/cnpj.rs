@@ -1,4 +1,6 @@
 use rand::Rng;
+use regex::Regex;
+use std::sync::OnceLock;
 
 const SIZE: usize = 14;
 
@@ -401,6 +403,78 @@ pub fn compute_checksum(basenum: &str) -> String {
     format!("{}{}", digit1, digit2)
 }
 
+/// Parsed fields of a CNPJ, as returned by [`get_info`].
+#[derive(Debug, Clone, PartialEq)]
+pub struct CnpjInfo {
+    pub root: String,
+    pub branch: String,
+    pub check_digits: String,
+    pub is_initial_headquarters: bool,
+}
+
+/// Reads the fields of a CNPJ: root, branch and check digits, and whether the
+/// branch is `0001`.
+///
+/// `is_initial_headquarters` tells the headquarters (matriz) only at the time
+/// the CNPJ was created: a branch can become the headquarters later without
+/// changing its number.
+///
+/// # Arguments
+///
+/// * `cnpj` - The CNPJ, with or without its mask: unlike [`is_valid`], spaces,
+///   dots, hyphens and slashes between the groups are accepted.
+/// * `version` - The CNPJ format, as in [`is_valid`]: `1` (the default,
+///   numeric-only) or `2` (numeric or alphanumeric).
+///
+/// # Returns
+///
+/// The fields, in upper case, or `None` when the CNPJ is not valid.
+///
+/// # Examples
+///
+/// ```
+/// use brazilian_utils::cnpj::get_info;
+///
+/// let info = get_info("03.560.714/0001-42", None).unwrap();
+/// assert_eq!(info.root, "03560714");
+/// assert_eq!(info.branch, "0001");
+/// assert_eq!(info.check_digits, "42");
+/// assert!(info.is_initial_headquarters);
+///
+/// assert_eq!(get_info("00000000000000", None), None);
+/// ```
+pub fn get_info(cnpj: &str, version: Option<u8>) -> Option<CnpjInfo> {
+    static FORMAT: OnceLock<Regex> = OnceLock::new();
+    let format = FORMAT.get_or_init(|| {
+        Regex::new(concat!(
+            r"^[0-9A-Z]{2}[\s.\-/]*[0-9A-Z]{3}[\s.\-/]*[0-9A-Z]{3}",
+            r"[\s.\-/]*[0-9A-Z]{4}[\s.\-/]*[0-9]{2}$"
+        ))
+        .expect("Invalid CNPJ regex")
+    });
+    let upper = cnpj.trim().to_ascii_uppercase();
+    if !format.is_match(&upper) {
+        return None;
+    }
+
+    let clean: String = upper
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric())
+        .collect();
+    // An all-digit CNPJ follows the numeric rules in both versions.
+    let is_numeric = clean.chars().all(|c| c.is_ascii_digit());
+    if !is_valid(&clean, if is_numeric { None } else { version }) {
+        return None;
+    }
+
+    Some(CnpjInfo {
+        root: clean[0..8].to_string(),
+        branch: clean[8..12].to_string(),
+        check_digits: clean[12..].to_string(),
+        is_initial_headquarters: &clean[8..12] == "0001",
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -605,5 +679,184 @@ mod tests {
         assert!(is_valid(&cnpj, None));
         // Should wrap to 0, then become 1
         assert_eq!(&cnpj[8..12], "0001");
+    }
+
+    #[test]
+    fn test_get_info_contract_cases() {
+        let cases: Vec<(&str, Option<u8>, _)> = vec![
+            (
+                "12.345.678/0001-95",
+                None,
+                Some(CnpjInfo {
+                    root: "12345678".to_string(),
+                    branch: "0001".to_string(),
+                    check_digits: "95".to_string(),
+                    is_initial_headquarters: true,
+                }),
+            ),
+            (
+                "12.abc.345/01de-35",
+                Some(2),
+                Some(CnpjInfo {
+                    root: "12ABC345".to_string(),
+                    branch: "01DE".to_string(),
+                    check_digits: "35".to_string(),
+                    is_initial_headquarters: false,
+                }),
+            ),
+            ("12.ABC.345/01DE-35", None, None),
+            (
+                "12345678000195",
+                None,
+                Some(CnpjInfo {
+                    root: "12345678".to_string(),
+                    branch: "0001".to_string(),
+                    check_digits: "95".to_string(),
+                    is_initial_headquarters: true,
+                }),
+            ),
+            (
+                "12345678000276",
+                None,
+                Some(CnpjInfo {
+                    root: "12345678".to_string(),
+                    branch: "0002".to_string(),
+                    check_digits: "76".to_string(),
+                    is_initial_headquarters: false,
+                }),
+            ),
+            (
+                "00000001000136",
+                None,
+                Some(CnpjInfo {
+                    root: "00000001".to_string(),
+                    branch: "0001".to_string(),
+                    check_digits: "36".to_string(),
+                    is_initial_headquarters: true,
+                }),
+            ),
+            (
+                "  12 345 678 0002 76  ",
+                None,
+                Some(CnpjInfo {
+                    root: "12345678".to_string(),
+                    branch: "0002".to_string(),
+                    check_digits: "76".to_string(),
+                    is_initial_headquarters: false,
+                }),
+            ),
+            (
+                "12.345.678/0001-95",
+                Some(2),
+                Some(CnpjInfo {
+                    root: "12345678".to_string(),
+                    branch: "0001".to_string(),
+                    check_digits: "95".to_string(),
+                    is_initial_headquarters: true,
+                }),
+            ),
+            (
+                "12345678000195",
+                Some(3),
+                Some(CnpjInfo {
+                    root: "12345678".to_string(),
+                    branch: "0001".to_string(),
+                    check_digits: "95".to_string(),
+                    is_initial_headquarters: true,
+                }),
+            ),
+            (
+                "12.ABC.345/01DE-35",
+                Some(2),
+                Some(CnpjInfo {
+                    root: "12ABC345".to_string(),
+                    branch: "01DE".to_string(),
+                    check_digits: "35".to_string(),
+                    is_initial_headquarters: false,
+                }),
+            ),
+            (
+                "12abc34501de35",
+                Some(2),
+                Some(CnpjInfo {
+                    root: "12ABC345".to_string(),
+                    branch: "01DE".to_string(),
+                    check_digits: "35".to_string(),
+                    is_initial_headquarters: false,
+                }),
+            ),
+            (
+                "AB.12C.D34/0001-84",
+                Some(2),
+                Some(CnpjInfo {
+                    root: "AB12CD34".to_string(),
+                    branch: "0001".to_string(),
+                    check_digits: "84".to_string(),
+                    is_initial_headquarters: true,
+                }),
+            ),
+            (
+                "AA345678/000A-29",
+                Some(2),
+                Some(CnpjInfo {
+                    root: "AA345678".to_string(),
+                    branch: "000A".to_string(),
+                    check_digits: "29".to_string(),
+                    is_initial_headquarters: false,
+                }),
+            ),
+            (
+                "12.345.678/000A-08",
+                Some(2),
+                Some(CnpjInfo {
+                    root: "12345678".to_string(),
+                    branch: "000A".to_string(),
+                    check_digits: "08".to_string(),
+                    is_initial_headquarters: false,
+                }),
+            ),
+            ("12.ABC.345/01DE-35", Some(1), None),
+            ("12345678000190", None, None),
+            ("12ABC34501DE34", Some(2), None),
+            ("12ABC34501DE3A", Some(2), None),
+            ("00000000000000", None, None),
+            ("11111111111111", Some(2), None),
+            ("1234567800019", None, None),
+            ("123456780001955", None, None),
+            ("12.345.678/0001-95x", None, None),
+            ("12_345_678_0001_95", None, None),
+            ("", None, None),
+        ];
+        for (value, option, expected) in cases {
+            assert_eq!(get_info(value, option), expected, "{value:?} {option:?}");
+        }
+    }
+
+    #[test]
+    fn test_get_info_malformed_values_do_not_panic() {
+        for value in [
+            "",
+            " ",
+            "٠٠٠",
+            "é",
+            "123.456.789-٠9",
+            "ção/0001-42",
+            "\u{a0}",
+            "-./",
+        ] {
+            assert_eq!(get_info(value, Some(2)), None, "{value:?}");
+        }
+    }
+
+    #[test]
+    fn test_get_info_of_generated_cnpjs() {
+        for version in [None, Some(1), Some(2)] {
+            for _ in 0..200 {
+                let cnpj = generate(None, version);
+                let info = get_info(&cnpj, version).unwrap();
+                assert_eq!(info.is_initial_headquarters, info.branch == "0001");
+                assert_eq!(info.root + &info.branch + &info.check_digits, cnpj);
+            }
+        }
     }
 }

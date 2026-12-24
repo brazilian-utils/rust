@@ -4,7 +4,9 @@
 //! voter registration numbers (Título de Eleitor).
 
 use rand::Rng;
+use regex::Regex;
 use std::collections::HashMap;
+use std::sync::OnceLock;
 
 /// Validates a Brazilian voter ID number.
 ///
@@ -346,6 +348,76 @@ fn get_uf_map() -> HashMap<&'static str, &'static str> {
     map
 }
 
+/// Parsed fields of a voter ID, as returned by [`get_info`].
+#[derive(Debug, Clone, PartialEq)]
+pub struct VoterIdInfo {
+    pub sequential_number: String,
+    pub federative_union: String,
+    /// `None` for the code `28`, the voters abroad.
+    pub state_code: Option<String>,
+    pub check_digits: String,
+}
+
+/// Reads the fields of a voter ID: the sequential number, the federative union
+/// of the registration and the check digits.
+///
+/// # Arguments
+///
+/// * `voter_id` - The voter ID. Unlike [`is_valid`], spaces, dots, hyphens and
+///   slashes between the groups are accepted, a number issued without the
+///   leading zeros of its sequential number is left-padded to 12 digits, and
+///   the 13-digit form is not accepted.
+///
+/// # Returns
+///
+/// The fields, or `None` when the voter ID is not valid.
+///
+/// # Example
+///
+/// ```
+/// use brazilian_utils::voter_id::get_info;
+///
+/// let info = get_info("1023 8501 06 71").unwrap();
+/// assert_eq!(info.sequential_number, "10238501");
+/// assert_eq!(info.federative_union, "06");
+/// assert_eq!(info.state_code, Some("PR".to_string()));
+/// assert_eq!(info.check_digits, "71");
+///
+/// assert_eq!(get_info("123456789012"), None);
+/// ```
+pub fn get_info(voter_id: &str) -> Option<VoterIdInfo> {
+    static FORMAT: OnceLock<Regex> = OnceLock::new();
+    let format = FORMAT.get_or_init(|| {
+        Regex::new(concat!(
+            r"^[\s.\-/]*(?:(?:[0-9]{1,4}[\s.\-/]*)?[0-9]{4}|[0-9]{1,3})",
+            r"[\s.\-/]*[0-9]{2}[\s.\-/]*[0-9]{2}[\s.\-/]*$"
+        ))
+        .expect("Invalid voter ID regex")
+    });
+    if !format.is_match(voter_id) {
+        return None;
+    }
+
+    let digits: String = voter_id.chars().filter(|c| c.is_ascii_digit()).collect();
+    let digits = format!("{:0>12}", digits);
+    if !is_valid(&digits) {
+        return None;
+    }
+
+    let federative_union = get_federative_union(&digits);
+    let state_code = get_uf_map()
+        .into_iter()
+        .find(|(state, code)| *state != "ZZ" && *code == federative_union)
+        .map(|(state, _)| state.to_string());
+
+    Some(VoterIdInfo {
+        sequential_number: get_sequential_number(&digits),
+        federative_union,
+        state_code,
+        check_digits: get_verifying_digits(&digits),
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -492,6 +564,154 @@ mod tests {
 
             let voter_id_mg = generate(Some("MG")).unwrap();
             assert!(is_valid(&voter_id_mg));
+        }
+    }
+
+    #[test]
+    fn test_get_info_contract_cases() {
+        let cases: Vec<(&str, _)> = vec![
+            (
+                "1023 8501 06 71",
+                Some(VoterIdInfo {
+                    sequential_number: "10238501".to_string(),
+                    federative_union: "06".to_string(),
+                    state_code: Some("PR".to_string()),
+                    check_digits: "71".to_string(),
+                }),
+            ),
+            (
+                "000000002801",
+                Some(VoterIdInfo {
+                    sequential_number: "00000000".to_string(),
+                    federative_union: "28".to_string(),
+                    state_code: None,
+                    check_digits: "01".to_string(),
+                }),
+            ),
+            ("123456780124", None),
+            ("", None),
+            (
+                "102385010671",
+                Some(VoterIdInfo {
+                    sequential_number: "10238501".to_string(),
+                    federative_union: "06".to_string(),
+                    state_code: Some("PR".to_string()),
+                    check_digits: "71".to_string(),
+                }),
+            ),
+            ("10238501", None),
+            (
+                "123456780191",
+                Some(VoterIdInfo {
+                    sequential_number: "12345678".to_string(),
+                    federative_union: "01".to_string(),
+                    state_code: Some("SP".to_string()),
+                    check_digits: "91".to_string(),
+                }),
+            ),
+            (" 1234 5678 01 91\\n", None),
+            (
+                "1234.5678-01/91",
+                Some(VoterIdInfo {
+                    sequential_number: "12345678".to_string(),
+                    federative_union: "01".to_string(),
+                    state_code: Some("SP".to_string()),
+                    check_digits: "91".to_string(),
+                }),
+            ),
+            ("12345678", None),
+            ("00012345", None),
+            (
+                "000123450159",
+                Some(VoterIdInfo {
+                    sequential_number: "00012345".to_string(),
+                    federative_union: "01".to_string(),
+                    state_code: Some("SP".to_string()),
+                    check_digits: "59".to_string(),
+                }),
+            ),
+            (
+                "123450159",
+                Some(VoterIdInfo {
+                    sequential_number: "00012345".to_string(),
+                    federative_union: "01".to_string(),
+                    state_code: Some("SP".to_string()),
+                    check_digits: "59".to_string(),
+                }),
+            ),
+            (
+                "12345 01 59",
+                Some(VoterIdInfo {
+                    sequential_number: "00012345".to_string(),
+                    federative_union: "01".to_string(),
+                    state_code: Some("SP".to_string()),
+                    check_digits: "59".to_string(),
+                }),
+            ),
+            (
+                "12340639",
+                Some(VoterIdInfo {
+                    sequential_number: "00001234".to_string(),
+                    federative_union: "06".to_string(),
+                    state_code: Some("PR".to_string()),
+                    check_digits: "39".to_string(),
+                }),
+            ),
+            ("00001234", None),
+            (
+                "000000000116",
+                Some(VoterIdInfo {
+                    sequential_number: "00000000".to_string(),
+                    federative_union: "01".to_string(),
+                    state_code: Some("SP".to_string()),
+                    check_digits: "16".to_string(),
+                }),
+            ),
+            ("00000000", None),
+            (
+                "122844",
+                Some(VoterIdInfo {
+                    sequential_number: "00000012".to_string(),
+                    federative_union: "28".to_string(),
+                    state_code: None,
+                    check_digits: "44".to_string(),
+                }),
+            ),
+            ("00000012", None),
+            ("123456780013", None),
+            ("123456782913", None),
+            ("1234567880191", None),
+            ("0191", None),
+            ("ab102385010671", None),
+            ("1023_8501_06_71", None),
+        ];
+        for (value, expected) in cases {
+            assert_eq!(get_info(value), expected, "{value:?}");
+        }
+    }
+
+    #[test]
+    fn test_get_info_malformed_values_do_not_panic() {
+        for value in [
+            "",
+            " ",
+            "٠٠٠",
+            "é",
+            "123.456.789-٠9",
+            "ção/0001-42",
+            "\u{a0}",
+            "-./",
+        ] {
+            assert_eq!(get_info(value), None, "{value:?}");
+        }
+    }
+
+    #[test]
+    fn test_get_info_of_generated_voter_ids() {
+        for (state, code) in get_uf_map() {
+            let info = get_info(&generate(Some(state)).unwrap()).unwrap();
+            assert_eq!(info.federative_union, code);
+            assert_eq!(info.state_code.as_deref(), (state != "ZZ").then_some(state));
         }
     }
 }
