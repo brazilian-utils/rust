@@ -5,6 +5,11 @@ use serde::{Deserialize, Serialize};
 use std::error::Error;
 use std::fmt;
 
+pub use crate::cep_lookup::{
+    get_address_info, get_info_by_address, AddressInfo, CepAddressInfo, GetAddressInfoError,
+    GetAddressInfoOptions, GetInfoByAddressError, GetInfoByAddressParams,
+};
+
 // TYPES
 // ======
 
