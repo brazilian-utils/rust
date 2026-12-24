@@ -22,7 +22,11 @@ fn table() -> &'static HashMap<String, String> {
     TABLE.get_or_init(|| {
         const JSON_DATA: &str = include_str!("data/cbo.json");
         let parsed: CboFile = serde_json::from_str(JSON_DATA).expect("Failed to parse cbo.json");
-        parsed.data.into_iter().map(|e| (e.code, e.description)).collect()
+        parsed
+            .data
+            .into_iter()
+            .map(|e| (e.code, e.description))
+            .collect()
     })
 }
 
@@ -78,7 +82,11 @@ fn normalize(value: &str) -> Option<String> {
 /// assert_eq!(parse("212405999"), "212405");
 /// ```
 pub fn parse(value: &str) -> String {
-    value.chars().filter(|c| c.is_ascii_digit()).take(6).collect()
+    value
+        .chars()
+        .filter(|c| c.is_ascii_digit())
+        .take(6)
+        .collect()
 }
 
 /// Checks whether a CBO code exists in the official CBO 2002 occupation

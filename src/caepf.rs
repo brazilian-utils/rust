@@ -1,4 +1,4 @@
-/// CAEPF (Cadastro de Atividade Econômica da Pessoa Física) utilities.
+//! CAEPF (Cadastro de Atividade Econômica da Pessoa Física) utilities.
 
 /// Applies a grouped mask to a digit string, as far as the digits go.
 fn apply_grouped_mask(digits: &str, group_sizes: &[usize], separators: &[&str]) -> String {
@@ -99,7 +99,10 @@ pub fn is_valid(value: &str) -> bool {
     }
 
     let cpf_base = &cleaned[0..9];
-    if cpf_base.chars().all(|c| c == cpf_base.chars().next().unwrap()) {
+    if cpf_base
+        .chars()
+        .all(|c| c == cpf_base.chars().next().unwrap())
+    {
         return false;
     }
 

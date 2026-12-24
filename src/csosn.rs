@@ -1,4 +1,4 @@
-/// CSOSN (Código de Situação da Operação no Simples Nacional) utilities.
+//! CSOSN (Código de Situação da Operação no Simples Nacional) utilities.
 
 /// The 10 CSOSN codes of the official table (Ajuste SINIEF 07/2005 / NF-e
 /// MOC Tabela 5.3 Tabela B).

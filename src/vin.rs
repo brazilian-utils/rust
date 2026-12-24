@@ -1,4 +1,4 @@
-/// VIN (Vehicle Identification Number / chassi) utilities.
+//! VIN (Vehicle Identification Number / chassi) utilities.
 
 /// Transliterates a VIN character to its check-digit value, per the North
 /// American (NHTSA) rule. Returns `None` for `I`, `O`, `Q` or any other

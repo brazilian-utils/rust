@@ -56,7 +56,8 @@ pub fn is_valid(voter_id: &str) -> bool {
     let vd1 = calculate_vd1(&sequential_number, &federative_union);
     if vd1
         != verifying_digits
-            .chars().next()
+            .chars()
+            .next()
             .and_then(|c| c.to_digit(10))
             .unwrap_or(99) as u8
     {
@@ -65,17 +66,11 @@ pub fn is_valid(voter_id: &str) -> bool {
 
     // Validate second check digit
     let vd2 = calculate_vd2(&federative_union, vd1);
-    if vd2
-        != verifying_digits
-            .chars()
-            .nth(1)
-            .and_then(|c| c.to_digit(10))
-            .unwrap_or(99) as u8
-    {
-        return false;
-    }
-
-    true
+    vd2 == verifying_digits
+        .chars()
+        .nth(1)
+        .and_then(|c| c.to_digit(10))
+        .unwrap_or(99) as u8
 }
 
 /// Removes voter ID formatting and keeps only digits, capped to 12 digits
@@ -117,7 +112,10 @@ pub fn parse(value: &str) -> String {
 /// assert_eq!(remove_symbols("6908 4709 28 28"), "690847092828");
 /// ```
 pub fn remove_symbols(value: &str) -> String {
-    value.chars().filter(|c| !c.is_whitespace() && *c != '.').collect()
+    value
+        .chars()
+        .filter(|c| !c.is_whitespace() && *c != '.')
+        .collect()
 }
 
 /// Formats a voter ID for display with visual spaces.

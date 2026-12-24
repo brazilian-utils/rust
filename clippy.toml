@@ -1,0 +1,2 @@
+# Same minimum Rust version CONTRIBUTING.md documents: keeps clippy from suggesting newer APIs.
+msrv = "1.70.0"

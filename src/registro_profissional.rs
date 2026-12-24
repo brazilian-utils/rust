@@ -68,8 +68,7 @@ fn validate_crp(value: &str) -> bool {
 /// (`SP-123456/O-3`), optionally a transfer suffix (`T-MG` or `S-MG`); the
 /// expected state matches the originating UF.
 fn validate_crc(value: &str, state: Option<&str>) -> bool {
-    let re =
-        Regex::new(r"^([A-Za-z]{2})-(\d{6})/([OPop])-(\d)(-[TSts]-[A-Za-z]{2})?$").unwrap();
+    let re = Regex::new(r"^([A-Za-z]{2})-(\d{6})/([OPop])-(\d)(-[TSts]-[A-Za-z]{2})?$").unwrap();
     match re.captures(value) {
         Some(caps) => matches_state(&caps[1], state),
         None => false,
@@ -112,7 +111,11 @@ pub fn is_valid(params: &IsValidRegistroProfissionalParams) -> bool {
 mod tests {
     use super::*;
 
-    fn params(value: &str, council: &str, state: Option<&str>) -> IsValidRegistroProfissionalParams {
+    fn params(
+        value: &str,
+        council: &str,
+        state: Option<&str>,
+    ) -> IsValidRegistroProfissionalParams {
         IsValidRegistroProfissionalParams {
             value: value.to_string(),
             council: council.to_string(),

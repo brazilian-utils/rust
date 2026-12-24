@@ -156,7 +156,7 @@ const ALNUM_ALPHABET: &[u8] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 /// `'0'..'9'` map to `0..9` and `'A'..'Z'` map to `17..42`. Returns `None` for
 /// anything outside `0-9A-Z` (the caller must upper-case first).
 fn alnum_char_value(c: char) -> Option<u32> {
-    if c.is_ascii_digit() || ('A'..='Z').contains(&c) {
+    if c.is_ascii_digit() || c.is_ascii_uppercase() {
         Some(c as u32 - '0' as u32)
     } else {
         None
@@ -191,7 +191,7 @@ fn is_valid_checksum_alnum(cnpj: &str) -> bool {
     let upper: Vec<char> = cnpj.chars().map(|c| c.to_ascii_uppercase()).collect();
     if !upper
         .iter()
-        .all(|c| c.is_ascii_digit() || ('A'..='Z').contains(c))
+        .all(|c: &char| c.is_ascii_digit() || c.is_ascii_uppercase())
     {
         return false;
     }

@@ -1,5 +1,5 @@
-/// IBAN (International Bank Account Number) utilities for the Brazilian
-/// IBAN layout.
+//! IBAN (International Bank Account Number) utilities for the Brazilian
+//! IBAN layout.
 
 /// Removes IBAN formatting, keeps letters and digits upper-cased, capped to
 /// 29 characters.

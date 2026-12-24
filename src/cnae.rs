@@ -22,7 +22,11 @@ fn table() -> &'static HashMap<String, String> {
     TABLE.get_or_init(|| {
         const JSON_DATA: &str = include_str!("data/cnae.json");
         let parsed: CnaeFile = serde_json::from_str(JSON_DATA).expect("Failed to parse cnae.json");
-        parsed.data.into_iter().map(|e| (e.code, e.description)).collect()
+        parsed
+            .data
+            .into_iter()
+            .map(|e| (e.code, e.description))
+            .collect()
     })
 }
 
@@ -117,7 +121,11 @@ pub fn format(value: &str) -> String {
 /// assert_eq!(parse("6201-5/01"), "6201501");
 /// ```
 pub fn parse(value: &str) -> String {
-    value.chars().filter(|c| c.is_ascii_digit()).take(7).collect()
+    value
+        .chars()
+        .filter(|c| c.is_ascii_digit())
+        .take(7)
+        .collect()
 }
 
 /// Checks whether a CNAE subclass code exists in the CNAE-Subclasses 2.3

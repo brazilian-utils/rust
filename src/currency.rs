@@ -371,13 +371,12 @@ pub fn parse(value: &str) -> f64 {
         return 0.0;
     }
 
-    let last_sep_idx = cleaned.rfind(|c| c == '.' || c == ',');
+    let last_sep_idx = cleaned.rfind(['.', ',']);
 
     let (int_part, frac_part): (String, String) = match last_sep_idx {
         Some(idx) => {
             let after = &cleaned[idx + 1..];
-            if !after.is_empty() && after.len() <= 2 && after.chars().all(|c| c.is_ascii_digit())
-            {
+            if !after.is_empty() && after.len() <= 2 && after.chars().all(|c| c.is_ascii_digit()) {
                 let before = &cleaned[..idx];
                 let int_digits: String = before.chars().filter(|c| c.is_ascii_digit()).collect();
                 (int_digits, after.to_string())
@@ -521,10 +520,7 @@ mod tests {
     #[test]
     fn test_format_currency_positive_values() {
         assert_eq!(format_currency(1234.56), Some("1.234,56".to_string()));
-        assert_eq!(
-            format_currency(123236.70),
-            Some("123.236,70".to_string())
-        );
+        assert_eq!(format_currency(123236.70), Some("123.236,70".to_string()));
         assert_eq!(format_currency(1259.03), Some("1.259,03".to_string()));
     }
 
@@ -535,20 +531,14 @@ mod tests {
 
     #[test]
     fn test_format_currency_negative_values() {
-        assert_eq!(
-            format_currency(-123236.70),
-            Some("-123.236,70".to_string())
-        );
+        assert_eq!(format_currency(-123236.70), Some("-123.236,70".to_string()));
         assert_eq!(format_currency(-9876.54), Some("-9.876,54".to_string()));
     }
 
     #[test]
     fn test_format_currency_rounding() {
         // Test decimal rounding
-        assert_eq!(
-            format_currency(123236.7676),
-            Some("123.236,77".to_string())
-        );
+        assert_eq!(format_currency(123236.7676), Some("123.236,77".to_string()));
         assert_eq!(format_currency(10.555), Some("10,56".to_string()));
     }
 
@@ -740,7 +730,10 @@ mod tests {
         assert_eq!(format_currency(1000.01), Some("1.000,01".to_string()));
         assert_eq!(format_currency(0.01), Some("0,01".to_string()));
         assert_eq!(format_currency(1.0), Some("1,00".to_string()));
-        assert_eq!(format_currency(1000000.01), Some("1.000.000,01".to_string()));
+        assert_eq!(
+            format_currency(1000000.01),
+            Some("1.000.000,01".to_string())
+        );
         assert_eq!(format_currency(-10.1), Some("-10,10".to_string()));
     }
 }

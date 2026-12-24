@@ -512,10 +512,18 @@ pub fn get_holidays(year: i32) -> Vec<Holiday> {
         "national",
     );
     if year != 1931 && year != 1932 {
-        push("Tiradentes", NaiveDate::from_ymd_opt(year, 4, 21), "national");
+        push(
+            "Tiradentes",
+            NaiveDate::from_ymd_opt(year, 4, 21),
+            "national",
+        );
     }
     if year >= 1925 {
-        push("Dia do Trabalho", NaiveDate::from_ymd_opt(year, 5, 1), "national");
+        push(
+            "Dia do Trabalho",
+            NaiveDate::from_ymd_opt(year, 5, 1),
+            "national",
+        );
     }
     if year >= 1890 {
         push(
@@ -1040,9 +1048,7 @@ mod tests {
             .iter()
             .any(|h| h.date == NaiveDate::from_ymd_opt(2024, 3, 29).unwrap()
                 && h.holiday_type == "religious"));
-        assert!(holidays_2024
-            .iter()
-            .any(|h| h.holiday_type == "optional"));
+        assert!(holidays_2024.iter().any(|h| h.holiday_type == "optional"));
 
         // Sorted by date
         let mut sorted = holidays_2024.clone();

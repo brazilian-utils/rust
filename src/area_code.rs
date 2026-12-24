@@ -158,8 +158,14 @@ mod tests {
 
     #[test]
     fn test_list_by_state() {
-        assert_eq!(list_by_state("SP"), vec![11, 12, 13, 14, 15, 16, 17, 18, 19]);
-        assert_eq!(list_by_state("sp"), vec![11, 12, 13, 14, 15, 16, 17, 18, 19]);
+        assert_eq!(
+            list_by_state("SP"),
+            vec![11, 12, 13, 14, 15, 16, 17, 18, 19]
+        );
+        assert_eq!(
+            list_by_state("sp"),
+            vec![11, 12, 13, 14, 15, 16, 17, 18, 19]
+        );
         assert_eq!(list_by_state("AC"), vec![68]);
         assert_eq!(list_by_state("PE"), vec![81, 87]);
         assert_eq!(list_by_state("SC"), vec![42, 47, 48, 49]);

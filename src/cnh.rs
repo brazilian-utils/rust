@@ -81,7 +81,11 @@ pub fn generate() -> String {
         }
 
         let first_remainder = compute_first_remainder(&base);
-        let first_verificator = if first_remainder > 9 { 0 } else { first_remainder };
+        let first_verificator = if first_remainder > 9 {
+            0
+        } else {
+            first_remainder
+        };
 
         let mut sum = 0;
         for (i, &digit) in base.iter().enumerate() {
@@ -185,7 +189,11 @@ fn compute_first_remainder(digits: &[u32]) -> u32 {
 
 /// Uses the first checksum's raw remainder to verify the 10th digit of the CNH
 fn check_first_verificator(first_remainder: u32, first_verificator: u32) -> bool {
-    let result = if first_remainder > 9 { 0 } else { first_remainder };
+    let result = if first_remainder > 9 {
+        0
+    } else {
+        first_remainder
+    };
 
     result == first_verificator
 }

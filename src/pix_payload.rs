@@ -314,7 +314,11 @@ pub fn generate(params: GeneratePixPayloadParams) -> Option<String> {
         payload.push_str(&build_tlv("26", &mai));
     } else if let Some(key) = &params.key {
         let normalized = pix_key::get_info(key)?.value;
-        let mai = format!("{}{}", build_tlv("00", PIX_GUI), build_tlv("01", &normalized));
+        let mai = format!(
+            "{}{}",
+            build_tlv("00", PIX_GUI),
+            build_tlv("01", &normalized)
+        );
         payload.push_str(&build_tlv("26", &mai));
     }
 
