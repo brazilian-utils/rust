@@ -9,8 +9,14 @@
 //! `--from` reads the files from a folder instead of downloading them, for when a source refuses
 //! automated requests. Each generator names the file it looks for.
 
+mod cest;
 mod dataset;
+mod ibs_cbs;
+mod markup;
 mod municipality_area_codes;
+mod nbs;
+mod service_items;
+mod sheet;
 mod source;
 
 use dataset::Dataset;
@@ -22,8 +28,13 @@ type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 type Generator = fn(&Source) -> Result<Vec<Dataset>>;
 
-const GENERATORS: &[(&str, Generator)] =
-    &[("municipality_area_codes", municipality_area_codes::generate)];
+const GENERATORS: &[(&str, Generator)] = &[
+    ("cest", cest::generate),
+    ("ibs_cbs", ibs_cbs::generate),
+    ("municipality_area_codes", municipality_area_codes::generate),
+    ("nbs", nbs::generate),
+    ("service_items", service_items::generate),
+];
 
 fn run(mut args: Vec<String>) -> Result<()> {
     let mut source = Source::Official;

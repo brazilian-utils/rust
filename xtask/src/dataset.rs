@@ -2,6 +2,7 @@
 
 use crate::Result;
 use serde_json::{json, Map, Value};
+use std::collections::BTreeMap;
 use std::path::Path;
 
 pub struct Dataset {
@@ -59,6 +60,14 @@ impl Dataset {
     }
 }
 
+/// The `data` of a table of descriptions, in ascending order of the code.
+pub fn descriptions(table: &BTreeMap<String, String>) -> Value {
+    table
+        .iter()
+        .map(|(code, description)| json!({ "code": code, "description": description }))
+        .collect()
+}
+
 /// Writes the datasets that changed. All of them are checked before the first one is written.
 pub fn write_all(datasets: &[Dataset]) -> Result<()> {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../src/data");
@@ -95,6 +104,18 @@ pub mod tests {
         let content = std::fs::read_to_string(path).unwrap();
 
         serde_json::from_str::<Value>(&content).unwrap()[key].clone()
+    }
+
+    /// The code and the description of every entry of a committed table.
+    pub fn committed_descriptions(file: &str) -> Vec<(String, String)> {
+        let text = |value: &Value| value.as_str().unwrap().to_string();
+
+        committed(file, "data")
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|entry| (text(&entry["code"]), text(&entry["description"])))
+            .collect()
     }
 
     fn dataset(count: usize) -> Dataset {
