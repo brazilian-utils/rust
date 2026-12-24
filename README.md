@@ -574,11 +574,11 @@ assert_eq!(info.tax_id, "58716523000119");
 ```rust
 use brazilian_utils::ie;
 
-// Validar estrutura para o estado informado
-assert!(ie::is_valid("123456789012", "SP"));
+// Validar os dígitos verificadores do estado informado
+assert!(ie::is_valid("110.042.490.114", "SP"));
 
 // RJ espera 8 dígitos, não 12
-assert!(!ie::is_valid("123456789012", "RJ"));
+assert!(!ie::is_valid("110.042.490.114", "RJ"));
 ```
 
 #### GTIN, ISBN e SUFRAMA
@@ -1329,10 +1329,10 @@ assert_eq!(info.tax_id, "58716523000119");
 use brazilian_utils::ie;
 
 // Validate the structure for the given state
-assert!(ie::is_valid("123456789012", "SP"));
+assert!(ie::is_valid("110.042.490.114", "SP"));
 
 // RJ expects 8 digits, not 12
-assert!(!ie::is_valid("123456789012", "RJ"));
+assert!(!ie::is_valid("110.042.490.114", "RJ"));
 ```
 
 #### GTIN, ISBN and SUFRAMA

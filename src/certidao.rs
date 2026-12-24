@@ -33,20 +33,18 @@ fn apply_grouped_mask(digits: &str, group_sizes: &[usize], separators: &[&str]) 
 
 const GROUP_SIZES: [usize; 9] = [6, 2, 2, 4, 1, 5, 3, 7, 2];
 
-/// Calculates a CPF-style modulus-11 check digit over `digits` (weights
-/// descending from `len + 1` to 2).
-fn cpf_style_check_digit(digits: &str) -> u32 {
-    let n = digits.len() as u32;
+/// Calculates a modulus-11 check digit over `digits`, with the weights rising to
+/// the right from `32 - len`. A remainder of 10 is written as 1.
+fn check_digit(digits: &str) -> u32 {
+    let first_weight = 32 - digits.len() as u32;
     let sum: u32 = digits
-        .chars()
-        .enumerate()
-        .map(|(i, c)| c.to_digit(10).unwrap_or(0) * (n + 1 - i as u32))
+        .bytes()
+        .zip(first_weight..)
+        .map(|(digit, weight)| u32::from(digit - b'0') * weight)
         .sum();
-    let rem = sum % 11;
-    if rem < 2 {
-        0
-    } else {
-        11 - rem
+    match sum % 11 {
+        10 => 1,
+        remainder => remainder,
     }
 }
 
@@ -132,14 +130,7 @@ pub struct CertidaoInfo {
 }
 
 fn clean_and_validate(value: &str) -> Option<String> {
-    let cleaned: String = value
-        .chars()
-        .filter(|c| !c.is_whitespace() && *c != '.' && *c != '-' && *c != '/')
-        .collect();
-
-    if cleaned.len() != 32 || !cleaned.chars().all(|c| c.is_ascii_digit()) {
-        return None;
-    }
+    let cleaned = mask::digit_groups(value, &GROUP_SIZES)?;
 
     let service = &cleaned[8..10];
     if service != "55" {
@@ -150,9 +141,9 @@ fn clean_and_validate(value: &str) -> Option<String> {
     book_type_name(book_type_code)?;
 
     let base30 = &cleaned[0..30];
-    let dv1 = cpf_style_check_digit(base30);
+    let dv1 = check_digit(base30);
     let with_dv1 = format!("{}{}", base30, dv1);
-    let dv2 = cpf_style_check_digit(&with_dv1);
+    let dv2 = check_digit(&with_dv1);
     let expected = format!("{}{}", dv1, dv2);
 
     if cleaned[30..32] != expected {
@@ -163,6 +154,8 @@ fn clean_and_validate(value: &str) -> Option<String> {
 }
 
 /// Validates the 32-digit matrícula of a certidão de registro civil.
+///
+/// White space, `.`, `-` and `/` are accepted between the printed groups.
 ///
 /// # Examples
 ///
@@ -361,5 +354,13 @@ mod tests {
         assert!(!is_valid_with_options(birth, accept(&["death"])));
         assert!(!is_valid_with_options(birth, accept(&[])));
         assert!(!is_valid_with_options("123", accept(&["birth"])));
+    }
+
+    #[test]
+    fn test_check_digit_10_is_written_as_1() {
+        assert!(is_valid("82668301552015209245842999011418"));
+        assert!(is_valid("79975401552015772710866666109571"));
+        assert!(is_valid("10453901552013700012021000012315"));
+        assert!(!is_valid("1045.3901.5520.1310.0012.0210.0001.2321"));
     }
 }

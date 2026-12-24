@@ -108,7 +108,8 @@ pub fn format_with_options(value: &str, options: Option<FormatCeiOptions>) -> St
 ///
 /// # Arguments
 ///
-/// * `value` - The CEI value to validate, bare or masked.
+/// * `value` - The CEI value to validate, bare or masked. White space, `.`, `-`
+///   and `/` are accepted between the printed groups.
 ///
 /// # Returns
 ///
@@ -121,30 +122,19 @@ pub fn format_with_options(value: &str, options: Option<FormatCeiOptions>) -> St
 ///
 /// assert!(is_valid("11.583.00249/85"));
 /// assert!(is_valid("115830024985"));
+/// assert!(!is_valid("115.830.02498/5"));
 /// assert!(!is_valid("115830024984"));
 /// ```
 pub fn is_valid(value: &str) -> bool {
-    let cleaned: String = value
-        .chars()
-        .filter(|c| !c.is_whitespace() && *c != '.' && *c != '/' && *c != '-')
-        .collect();
-
-    if cleaned.len() != 12 || !cleaned.chars().all(|c| c.is_ascii_digit()) {
+    let digits = match mask::digit_groups(value, &[2, 3, 5, 2]) {
+        Some(digits) => digits,
+        None => return false,
+    };
+    if mask::is_repeated(&digits) {
         return false;
     }
 
-    if cleaned
-        .chars()
-        .all(|c| c == cleaned.chars().next().unwrap())
-    {
-        return false;
-    }
-
-    let base = &cleaned[0..11];
-    let expected = checksum(base);
-    let actual = cleaned.chars().nth(11).and_then(|c| c.to_digit(10));
-
-    actual == Some(expected)
+    digits[11..].parse() == Ok(checksum(&digits[..11]))
 }
 
 /// Removes CEI formatting and keeps only digits, capped to 12 digits.
@@ -219,5 +209,12 @@ mod tests {
         assert_eq!(format_with_options("297118187", None), format("297118187"));
         assert_eq!(format_with_options("", pad(true)), "");
         assert_eq!(format_with_options("abc", pad(true)), "");
+    }
+
+    #[test]
+    fn test_is_valid_checks_the_groups() {
+        assert!(is_valid(" 11 583 00249-85 "));
+        assert!(!is_valid("115.830.02498/5"));
+        assert!(!is_valid("111111111111"));
     }
 }
