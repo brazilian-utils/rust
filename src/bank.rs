@@ -164,4 +164,10 @@ mod tests {
         assert!(banks.iter().any(|b| b.code == "001"));
         assert!(banks.iter().any(|b| b.code == "341"));
     }
+
+    #[test]
+    fn test_list_has_the_participants_outside_the_compe_clearing() {
+        assert_eq!(list().len(), 463);
+        assert_eq!(get_by_code("260").unwrap().ispb, "18236120");
+    }
 }

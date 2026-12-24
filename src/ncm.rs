@@ -6,30 +6,20 @@ use crate::mask;
 /// `src/data/ncm.json` for provenance. Only level-8 (leaf) codes currently
 /// in force are included.
 use serde::Deserialize;
-use std::collections::HashMap;
+use std::collections::HashSet;
 use std::sync::OnceLock;
 
 #[derive(Debug, Deserialize)]
-struct NcmEntry {
-    code: String,
-    description: String,
-}
-
-#[derive(Debug, Deserialize)]
 struct NcmFile {
-    data: Vec<NcmEntry>,
+    data: Vec<String>,
 }
 
-fn table() -> &'static HashMap<String, String> {
-    static TABLE: OnceLock<HashMap<String, String>> = OnceLock::new();
-    TABLE.get_or_init(|| {
+fn codes() -> &'static HashSet<String> {
+    static CODES: OnceLock<HashSet<String>> = OnceLock::new();
+    CODES.get_or_init(|| {
         const JSON_DATA: &str = include_str!("data/ncm.json");
         let parsed: NcmFile = serde_json::from_str(JSON_DATA).expect("Failed to parse ncm.json");
-        parsed
-            .data
-            .into_iter()
-            .map(|e| (e.code, e.description))
-            .collect()
+        parsed.data.into_iter().collect()
     })
 }
 
@@ -168,7 +158,7 @@ pub fn parse(value: &str) -> String {
 /// ```
 pub fn is_valid(value: &str) -> bool {
     match normalize(value) {
-        Some(code) => table().contains_key(&code),
+        Some(code) => codes().contains(&code),
         None => false,
     }
 }

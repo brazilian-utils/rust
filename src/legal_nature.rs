@@ -5,11 +5,8 @@ use crate::mask;
 /// This module provides utilities for consulting and validating the official
 /// *Natureza Jurídica* (Legal Nature) codes defined by CONCLA/IBGE.
 ///
-/// Data source: CONCLA Tabela de Natureza Jurídica 2021 (Notas
-/// Explicativas), the DREI legacy table (for retired/legacy codes) and the
-/// CONCLA revision history; see `src/data/legalNature.json` for provenance.
-/// The "retired" sub-list is best-effort, not necessarily exhaustive (see
-/// that file's `note`).
+/// Data source: CONCLA Tabela de Natureza Jurídica 2021, plus the codes that
+/// past revisions retired; see `src/data/legalNature.json` for provenance.
 use rand::Rng;
 use serde::Deserialize;
 use std::collections::HashMap;
@@ -442,7 +439,7 @@ mod tests {
         let with_retired = list_all(Some(GetLegalNaturesParams {
             include_retired: Some(true),
         }));
-        assert_eq!(with_retired.len(), 98);
+        assert_eq!(with_retired.len(), 100);
         assert!(with_retired.contains_key("2208"));
     }
 
@@ -498,5 +495,23 @@ mod tests {
         assert_eq!(format_with_options("62", None), format("62"));
         assert_eq!(format_with_options("", pad(true)), "");
         assert_eq!(format_with_options("abc", pad(true)), "");
+    }
+
+    #[test]
+    fn test_every_retired_code() {
+        for (code, current) in [
+            ("2076", Some("2070")),
+            ("2100", None),
+            ("2208", Some("2275")),
+            ("3042", Some("3069")),
+            ("3050", None),
+            ("3093", Some("3999")),
+            ("3123", None),
+            ("5002", Some("5010")),
+        ] {
+            let legacy = get(code).unwrap();
+            assert!(legacy.legacy);
+            assert_eq!(legacy.current_code.as_deref(), current, "{}", code);
+        }
     }
 }

@@ -271,4 +271,15 @@ mod tests {
         assert_eq!(format_with_options("", pad(true)), "");
         assert_eq!(format_with_options("abc", pad(true)), "");
     }
+
+    #[test]
+    fn test_current_release() {
+        assert_eq!(table().len(), 2725);
+        assert_eq!(
+            get("142135").unwrap().description,
+            "Oficial de proteção de dados pessoais (dpo)"
+        );
+        assert_eq!(get("322705").unwrap().description, "Técnico em acupuntura");
+        assert!(!is_valid("322105"));
+    }
 }
