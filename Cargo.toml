@@ -35,6 +35,10 @@ unicode-normalization = "0.1"
 chrono = "0.4"
 regex = "1.10"
 
+[dev-dependencies]
+# The harness reads the numbers of the cases exactly as they are written
+serde_json = { version = "1.0", features = ["float_roundtrip"] }
+
 # API contract harness (tests/api_contract.rs): its own `main` reports one test per case.
 [[test]]
 name = "api_contract"
