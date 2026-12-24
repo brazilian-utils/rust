@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 const FILE: &str = "pgcn.zip";
 const URL: &str =
     "https://www.anatel.gov.br/dadosabertos/paineis_de_dados/areastarifarias/pgcn.zip";
-const CSV: &str = "Codigos_Nacionais.csv";
+const CSV: &str = "pgcn/Codigos_Nacionais.csv";
 const HEADER: [&str; 9] = [
     "CO_MUNICIPIO",
     "SG_UF",
