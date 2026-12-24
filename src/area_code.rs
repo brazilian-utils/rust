@@ -138,7 +138,7 @@ pub fn get_info_from_str(area_code: &str) -> Option<AreaCodeInfo> {
 /// assert_eq!(list_by_state("XX"), Vec::<u32>::new());
 /// ```
 pub fn list_by_state(state_code: &str) -> Vec<u32> {
-    let upper = state_code.to_uppercase();
+    let upper = state_code.trim().to_uppercase();
     let mut result: Vec<u32> = entries()
         .iter()
         .filter(|e| e.state_codes.iter().any(|s| s == &upper))
@@ -297,5 +297,11 @@ mod tests {
         for value in ["", "abc", "20", "0", "99999999999999999999"] {
             assert_eq!(get_info_from_str(value), None, "{}", value);
         }
+    }
+
+    #[test]
+    fn test_list_by_state_ignores_case_and_spaces() {
+        assert_eq!(list_by_state(" sp "), list_by_state("SP"));
+        assert!(!list_by_state("SP").is_empty());
     }
 }

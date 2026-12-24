@@ -102,11 +102,14 @@ pub fn get_by_code(code: &str) -> Option<Municipality> {
 pub fn list(state_code: Option<&str>) -> Vec<Municipality> {
     let mut result: Vec<Municipality> = match state_code {
         None => entries().clone(),
-        Some(code) => entries()
-            .iter()
-            .filter(|m| m.state_code == code)
-            .cloned()
-            .collect(),
+        Some(code) => {
+            let code = code.trim().to_uppercase();
+            entries()
+                .iter()
+                .filter(|m| m.state_code == code)
+                .cloned()
+                .collect()
+        }
     };
     result.sort_by_key(|a| collation_key(&a.name));
     result
@@ -261,7 +264,6 @@ mod tests {
         assert_eq!(df[0].name, "Brasília");
 
         assert_eq!(list(Some("ZZ")), Vec::new());
-        assert_eq!(list(Some("sp")), Vec::new());
 
         let all = list(None);
         assert!(all.len() > 5000);
@@ -370,5 +372,12 @@ mod tests {
         let mut expected: Vec<String> = entries().iter().map(|m| m.code.clone()).collect();
         expected.sort();
         assert_eq!(codes, expected);
+    }
+
+    #[test]
+    fn test_list_ignores_case_and_spaces() {
+        assert_eq!(list(Some(" ac ")), list(Some("AC")));
+        assert_eq!(list(Some("ac")).len(), 22);
+        assert!(list(Some("")).is_empty());
     }
 }
