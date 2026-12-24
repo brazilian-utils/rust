@@ -29,6 +29,7 @@ Esta biblioteca fornece utilitários abrangentes para manipular documentos, iden
 
 - **Passaporte** - Validação e geração de número de passaporte brasileiro
 - **CNS** (Cartão Nacional de Saúde) - Validação e formatação do cartão do SUS
+- **CID-10** (Classificação Internacional de Doenças) - Validação, formatação e consulta
 - **Certidão de Registro Civil** - Validação e leitura da matrícula (nascimento, casamento, óbito etc., art. 473 do CNNCNJ)
 - **CAEPF** (Cadastro de Atividade Econômica da Pessoa Física) - Validação e formatação
 - **CEI** (Cadastro Específico do INSS) - Validação e formatação
@@ -428,6 +429,21 @@ assert!(cns::is_valid("123456789010000"));
 assert_eq!(cns::format("123456789010001"), "123 4567 8901 0001");
 ```
 
+#### CID-10 (Classificação Internacional de Doenças)
+
+```rust
+use brazilian_utils::cid10;
+
+// Validar
+assert!(cid10::is_valid("A00.0"));
+
+// Consultar a descrição oficial
+assert_eq!(cid10::get("A00").unwrap().description, "Cólera");
+
+// Formatar
+assert_eq!(cid10::format("F322"), "F32.2");
+```
+
 #### Certidão de Registro Civil
 
 ```rust
@@ -741,6 +757,7 @@ This library provides comprehensive utilities for handling Brazilian documents, 
 
 - **Passport** - Validation and generation of a Brazilian passport number
 - **CNS** (Cartão Nacional de Saúde) - Validation and formatting of the national health card
+- **CID-10** (Brazilian ICD-10) - Validation, formatting and lookup
 - **Civil Registry Certificate** (Certidão) - Validation and parsing of the record number (birth, marriage, death, etc., art. 473 of the CNNCNJ)
 - **CAEPF** (individual taxpayer's economic activity registry) - Validation and formatting
 - **CEI** (INSS-specific registry) - Validation and formatting
@@ -1138,6 +1155,21 @@ assert!(cns::is_valid("123456789010000"));
 
 // Format
 assert_eq!(cns::format("123456789010001"), "123 4567 8901 0001");
+```
+
+#### CID-10 (Brazilian ICD-10)
+
+```rust
+use brazilian_utils::cid10;
+
+// Validate
+assert!(cid10::is_valid("A00.0"));
+
+// Look up the official description
+assert_eq!(cid10::get("A00").unwrap().description, "Cólera");
+
+// Format
+assert_eq!(cid10::format("F322"), "F32.2");
 ```
 
 #### Civil Registry Certificate (Certidão)

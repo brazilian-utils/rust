@@ -9,6 +9,7 @@ pub mod cep;
 pub mod certidao;
 pub mod cest;
 pub mod cfop;
+pub mod cid10;
 pub mod class_trib;
 pub mod cnae;
 pub mod cnh;
