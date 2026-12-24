@@ -1,7 +1,7 @@
-/// CNS (Cartão Nacional de Saúde) utilities.
-///
-/// The CNS is the unique identifier of a SUS (Sistema Único de Saúde) user,
-/// health professional or health facility.
+//! CNS (Cartão Nacional de Saúde) utilities.
+//!
+//! The CNS is the unique identifier of a SUS (Sistema Único de Saúde) user,
+//! health professional or health facility.
 
 /// Applies a grouped mask to a digit string, as far as the digits go.
 fn apply_grouped_mask(digits: &str, group_sizes: &[usize], separators: &[&str]) -> String {

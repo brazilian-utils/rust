@@ -1,8 +1,8 @@
-/// Module for Brazilian Boleto (payment slip) utilities
-///
-/// This module provides validation functions for boleto digitable lines.
-/// A boleto digitable line is a 47-digit numeric string that contains
-/// payment information and verification digits.
+//! Module for Brazilian Boleto (payment slip) utilities
+//!
+//! This module provides validation functions for boleto digitable lines.
+//! A boleto digitable line is a 47-digit numeric string that contains
+//! payment information and verification digits.
 
 /// Length of a valid boleto digitable line (47 digits)
 const DIGITABLE_LINE_LENGTH: usize = 47;

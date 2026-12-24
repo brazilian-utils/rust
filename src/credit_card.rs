@@ -1,4 +1,4 @@
-/// Credit/debit card (payment card) utilities.
+//! Credit/debit card (payment card) utilities.
 
 /// Validates a payment card number (credit or debit) using the Luhn
 /// algorithm: 12 to 19 digits and a Luhn check digit.

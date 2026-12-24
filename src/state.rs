@@ -144,7 +144,7 @@ pub fn get_timezone(state_code: &str) -> Option<String> {
 /// ```
 pub fn list() -> Vec<State> {
     let mut all = entries().clone();
-    all.sort_by(|a, b| normalize(&a.name).cmp(&normalize(&b.name)));
+    all.sort_by_key(|a| normalize(&a.name));
     all
 }
 

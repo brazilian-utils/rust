@@ -107,7 +107,7 @@ pub fn list(state_code: Option<&str>) -> Vec<Municipality> {
             .cloned()
             .collect(),
     };
-    result.sort_by(|a, b| collation_key(&a.name).cmp(&collation_key(&b.name)));
+    result.sort_by_key(|a| collation_key(&a.name));
     result
 }
 

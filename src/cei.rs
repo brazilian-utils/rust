@@ -1,9 +1,9 @@
-/// CEI (Cadastro Específico do INSS) utilities.
-///
-/// The CEI identifies a construction work or other specific activity with
-/// the INSS. It has been superseded by the CNO for construction works, but
-/// kept the same 12-digit numbering and check-digit algorithm (see the
-/// [`crate::cno`] module).
+//! CEI (Cadastro Específico do INSS) utilities.
+//!
+//! The CEI identifies a construction work or other specific activity with
+//! the INSS. It has been superseded by the CNO for construction works, but
+//! kept the same 12-digit numbering and check-digit algorithm (see the
+//! [`crate::cno`] module).
 
 /// Applies a grouped mask to a digit string, as far as the digits go.
 ///

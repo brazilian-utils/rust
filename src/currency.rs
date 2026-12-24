@@ -371,7 +371,7 @@ pub fn parse(value: &str) -> f64 {
         return 0.0;
     }
 
-    let last_sep_idx = cleaned.rfind(|c| c == '.' || c == ',');
+    let last_sep_idx = cleaned.rfind(['.', ',']);
 
     let (int_part, frac_part): (String, String) = match last_sep_idx {
         Some(idx) => {

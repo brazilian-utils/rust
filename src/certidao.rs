@@ -1,9 +1,9 @@
-/// Certidão (civil registry certificate) utilities.
-///
-/// Validates and parses the matrícula of a certidão de registro civil
-/// (nascimento, casamento, óbito and the other acts kept by a serventia de
-/// registro civil das pessoas naturais), per art. 473 of the Código
-/// Nacional de Normas da Corregedoria Nacional de Justiça.
+//! Certidão (civil registry certificate) utilities.
+//!
+//! Validates and parses the matrícula of a certidão de registro civil
+//! (nascimento, casamento, óbito and the other acts kept by a serventia de
+//! registro civil das pessoas naturais), per art. 473 of the Código
+//! Nacional de Normas da Corregedoria Nacional de Justiça.
 
 /// Applies a grouped mask to a digit string, as far as the digits go.
 fn apply_grouped_mask(digits: &str, group_sizes: &[usize], separators: &[&str]) -> String {

@@ -194,12 +194,9 @@ pub fn capitalize(value: &str, options: Option<CapitalizeOptions>) -> String {
                     result.push_str(&lower);
                 } else {
                     let mut chars = lower.chars();
-                    match chars.next() {
-                        Some(f) => {
-                            result.extend(f.to_uppercase());
-                            result.push_str(chars.as_str());
-                        }
-                        None => {}
+                    if let Some(f) = chars.next() {
+                        result.extend(f.to_uppercase());
+                        result.push_str(chars.as_str());
                     }
                 }
             }
