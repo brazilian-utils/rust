@@ -88,7 +88,7 @@ pub struct IsValidCstOptions {
 /// assert!(!is_valid("0-0", None));
 /// ```
 pub fn is_valid(value: &str, options: Option<IsValidCstOptions>) -> bool {
-    let trimmed = value.trim_matches(mask::is_space);
+    let trimmed = mask::trim(value);
     let digits = if trimmed.len() == 2 {
         mask::digit_groups(trimmed, &[2])
     } else {

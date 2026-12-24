@@ -4,6 +4,7 @@
 //! IBS e CBS; see `src/data/classTrib.json` for provenance. Only the
 //! classifications in force are included.
 use crate::cst_ibs_cbs;
+use crate::mask;
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::sync::OnceLock;
@@ -98,11 +99,7 @@ pub fn is_valid(value: &str, cst: Option<&str>) -> bool {
 /// assert_eq!(get("999999"), None);
 /// ```
 pub fn get(value: &str) -> Option<ClassTrib> {
-    let trimmed = value.trim();
-    if trimmed.is_empty() || !trimmed.chars().all(|c| c.is_ascii_digit()) {
-        return None;
-    }
-    table().get(&format!("{:0>6}", trimmed)).cloned()
+    table().get(&mask::bare_digits(value, 6)?).cloned()
 }
 
 #[cfg(test)]

@@ -101,7 +101,7 @@ pub fn parse(value: &str) -> String {
 pub fn remove_symbols(value: &str) -> String {
     value
         .chars()
-        .filter(|c| !c.is_whitespace() && *c != '.')
+        .filter(|c| !mask::is_space(*c) && *c != '.')
         .collect()
 }
 
@@ -208,7 +208,10 @@ pub fn format(value: &str, options: Option<FormatVoterIdOptions>) -> String {
 /// ```
 pub fn generate(federative_union: Option<&str>) -> Option<String> {
     let ufs = get_uf_map();
-    let uf = federative_union.unwrap_or("ZZ").trim().to_uppercase();
+    let uf = federative_union
+        .unwrap_or("ZZ")
+        .trim_matches(mask::is_space)
+        .to_uppercase();
     let uf_number = ufs.get(uf.as_str()).or_else(|| ufs.get("ZZ"))?;
 
     let mut rng = rand::thread_rng();

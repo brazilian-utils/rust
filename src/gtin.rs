@@ -3,6 +3,7 @@
 //! Covers the GTIN-8, GTIN-12, GTIN-13 and GTIN-14 of the GS1 General
 //! Specifications.
 
+use crate::mask;
 const VALID_LENGTHS: [usize; 4] = [8, 12, 13, 14];
 
 /// GS1 Prefixes of GS1 Brasil.
@@ -56,7 +57,7 @@ fn compute_check_digit(base: &str) -> u32 {
 /// assert!(!is_valid("7890000000018", None));
 /// ```
 pub fn is_valid(value: &str, lengths: Option<&[usize]>) -> bool {
-    let digits = value.trim();
+    let digits = mask::trim(value);
     if !digits.chars().all(|c| c.is_ascii_digit())
         || !VALID_LENGTHS.contains(&digits.len())
         || lengths.is_some_and(|lengths| !lengths.contains(&digits.len()))
@@ -95,7 +96,7 @@ pub fn get_info(value: &str) -> Option<GtinInfo> {
         return None;
     }
 
-    let digits = value.trim();
+    let digits = mask::trim(value);
     let padded = format!("{:0>14}", digits);
     // A GTIN-8 has a GS1-8 Prefix, after the 6 zeros of its 14-digit form.
     let (prefix, restricted_prefixes): (&str, &[&str]) = if &padded[1..6] == "00000" {

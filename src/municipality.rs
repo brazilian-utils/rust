@@ -1,8 +1,9 @@
+use crate::area_code;
 /// Brazilian municipality utilities.
 ///
 /// Data source: IBGE Localidades API; see `src/data/municipalities.json`
 /// for provenance.
-use crate::area_code;
+use crate::{mask, state};
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::sync::OnceLock;
@@ -83,10 +84,11 @@ pub fn get_by_code(code: &str) -> Option<Municipality> {
 }
 
 /// Returns the Brazilian municipalities published by the IBGE, sorted by
-/// name (pt-BR collation): all of them, or those of one state.
+/// name (pt-BR collation) and then by state: all of them, or those of one state.
 ///
 /// Only an omitted `state_code` returns the full list; an empty or unknown
-/// code returns an empty list. `state_code` is case-sensitive.
+/// code returns an empty list. `state_code` ignores case and
+/// surrounding whitespace.
 ///
 /// # Examples
 ///
@@ -103,7 +105,7 @@ pub fn list(state_code: Option<&str>) -> Vec<Municipality> {
     let mut result: Vec<Municipality> = match state_code {
         None => entries().clone(),
         Some(code) => {
-            let code = code.trim().to_uppercase();
+            let code = mask::trim(code).to_uppercase();
             entries()
                 .iter()
                 .filter(|m| m.state_code == code)
@@ -111,7 +113,15 @@ pub fn list(state_code: Option<&str>) -> Vec<Municipality> {
                 .collect()
         }
     };
-    result.sort_by_key(|a| collation_key(&a.name));
+    result.sort_by_cached_key(|m| {
+        let state_name = state::get_name_by_code(&m.state_code).unwrap_or_default();
+        // An accent only counts between two names that are otherwise the same.
+        (
+            collation_key(&m.name),
+            m.name.clone(),
+            collation_key(&state_name),
+        )
+    });
     result
 }
 
@@ -122,7 +132,8 @@ fn match_key(value: &str) -> String {
         .nfd()
         .filter(|c| !unicode_normalization::char::is_combining_mark(*c))
         .collect::<String>()
-        .split_whitespace()
+        .split(mask::is_space)
+        .filter(|word| !word.is_empty())
         .collect::<Vec<_>>()
         .join(" ")
         .to_uppercase()
@@ -182,7 +193,7 @@ fn by_area_code() -> &'static HashMap<u32, Vec<&'static Municipality>> {
 /// ```
 pub fn get_code_by_name(municipality_name: &str, state_code: &str) -> Option<String> {
     let key = (
-        state_code.trim().to_uppercase(),
+        mask::trim(state_code).to_uppercase(),
         match_key(municipality_name),
     );
     code_by_name().get(&key).cloned()
@@ -238,6 +249,22 @@ pub fn list_by_area_code(area_code: &str) -> Vec<Municipality> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_list_breaks_ties_like_javascript() {
+        let list = list(None);
+        let states_of = |name: &str| -> Vec<&str> {
+            list.iter()
+                .filter(|m| m.name == name)
+                .map(|m| m.state_code.as_str())
+                .collect()
+        };
+        assert_eq!(states_of("Alto Alegre"), ["RS", "RR", "SP"]);
+
+        let position = |name: &str| list.iter().position(|m| m.name == name).unwrap();
+        assert!(position("Goiana") < position("Goianá"));
+        assert_eq!(get_code_by_name("sao paulo\u{85}", "SP"), None);
+    }
 
     #[test]
     fn test_get_by_code() {

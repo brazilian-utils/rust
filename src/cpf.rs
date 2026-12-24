@@ -264,7 +264,7 @@ pub fn generate() -> String {
 /// assert_eq!(&cpf[8..9], "8");
 /// ```
 pub fn generate_for_state(state_code: &str) -> String {
-    let state_code = state_code.trim().to_uppercase();
+    let state_code = mask::trim(state_code).to_uppercase();
     let region = FISCAL_REGION_STATES
         .iter()
         .position(|states| states.contains(&state_code.as_str()));

@@ -183,6 +183,7 @@ API_CONTRACT_NO_SKIP=1 cargo test --test api_contract
 - Do not edit `api-contract/cases`: the contract changes in the docs repository.
 - `api-contract/skip.json` lists each case that does not pass, with the reason. `not expressible in Rust` is a value that the type of the argument does not accept.
 - When you add a function of the contract, register it in `registry()`, in `tests/api_contract.rs`.
+- `api-contract/javascript/cases.json` adds more cases for holidays, business days and the list of banks, with the answers of the JavaScript library. `api-contract/javascript/generate.mjs` writes it from a checkout of that library; the file has the version and the commit it came from.
 
 ## Data Tables
 
@@ -487,6 +488,7 @@ API_CONTRACT_NO_SKIP=1 cargo test --test api_contract
 - Não edite `api-contract/cases`: o contrato muda no repositório docs.
 - `api-contract/skip.json` lista cada caso que não passa, com o motivo. `not expressible in Rust` é um valor que o tipo do argumento não aceita.
 - Ao adicionar uma função do contrato, registre-a em `registry()`, em `tests/api_contract.rs`.
+- `api-contract/javascript/cases.json` acrescenta casos de feriados, dias úteis e lista de bancos, com as respostas da biblioteca JavaScript. `api-contract/javascript/generate.mjs` gera o arquivo a partir de um checkout dessa biblioteca; o arquivo registra a versão e o commit de origem.
 
 ## Tabelas de Dados
 

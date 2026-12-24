@@ -3,6 +3,7 @@
 //! Data source: Portal Nacional da NF-e, Tabela de Classificação Tributária do
 //! IBS e CBS; see `src/data/cstIbsCbs.json` for provenance. These 3-digit
 //! codes are separate from the ones of [`crate::cst`], which collide with them.
+use crate::mask;
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::sync::OnceLock;
@@ -35,11 +36,7 @@ fn table() -> &'static HashMap<String, String> {
 /// Normalizes a code into 3 digits: only bare digits are accepted, left-padded
 /// with zeros.
 pub(crate) fn normalize(value: &str) -> Option<String> {
-    let trimmed = value.trim();
-    if trimmed.is_empty() || !trimmed.chars().all(|c| c.is_ascii_digit()) {
-        return None;
-    }
-    Some(format!("{:0>3}", trimmed))
+    mask::bare_digits(value, 3)
 }
 
 /// Checks whether a CST-IBS/CBS code exists in the official table.

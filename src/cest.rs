@@ -3,7 +3,6 @@
 //! Data source: CONFAZ, annexes of Convênio ICMS 142/18; see
 //! `src/data/cest.json` for provenance. Revoked items are not in the table.
 use crate::mask;
-use regex::Regex;
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::sync::OnceLock;
@@ -65,16 +64,7 @@ fn table() -> &'static HashMap<String, Cest> {
 /// Normalizes a CEST into its bare 7 digits. Accepts bare digits, left-padded
 /// with zeros, or `NN.NNN.NN` with any run of separators between the groups.
 fn normalize(value: &str) -> Option<String> {
-    static FORMAT: OnceLock<Regex> = OnceLock::new();
-    let format = FORMAT.get_or_init(|| {
-        Regex::new(r"^[0-9]{2}[\s.\-/]*[0-9]{3}[\s.\-/]*[0-9]{2}$").expect("Invalid CEST regex")
-    });
-
-    let trimmed = value.trim();
-    if !trimmed.is_empty() && trimmed.chars().all(|c| c.is_ascii_digit()) {
-        return Some(format!("{:0>width$}", trimmed, width = CEST_LENGTH));
-    }
-    format.is_match(trimmed).then(|| parse(trimmed))
+    mask::lookup_code(value, &[2, 3, 2])
 }
 
 fn apply_grouped_mask(digits: &str, group_sizes: &[usize], separators: &[&str]) -> String {
