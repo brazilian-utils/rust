@@ -2,6 +2,7 @@
 ///
 /// Data source: IBGE Localidades API and the IANA tz database; see
 /// `src/data/states.json` for provenance.
+use crate::municipality::{self, Municipality};
 use serde::Deserialize;
 use std::sync::OnceLock;
 use unicode_normalization::UnicodeNormalization;
@@ -148,6 +149,126 @@ pub fn list() -> Vec<State> {
     all
 }
 
+/// The Grandes Regiões of the IBGE: code, name and IBGE identifier.
+const REGIONS: &[(&str, &str, u32)] = &[
+    ("N", "Norte", 1),
+    ("NE", "Nordeste", 2),
+    ("SE", "Sudeste", 3),
+    ("S", "Sul", 4),
+    ("CO", "Centro-Oeste", 5),
+];
+
+/// A Brazilian region, as returned by [`get_regions`].
+#[derive(Debug, Clone, PartialEq)]
+pub struct Region {
+    pub code: String,
+    pub name: String,
+    pub ibge_code: u32,
+}
+
+/// Returns the five Grandes Regiões of the IBGE, sorted by their IBGE
+/// identifier.
+///
+/// # Examples
+///
+/// ```
+/// use brazilian_utils::state::get_regions;
+///
+/// let regions = get_regions();
+/// assert_eq!(regions.len(), 5);
+/// assert_eq!(regions[0].name, "Norte");
+/// ```
+pub fn get_regions() -> Vec<Region> {
+    REGIONS
+        .iter()
+        .map(|&(code, name, ibge_code)| Region {
+            code: code.to_string(),
+            name: name.to_string(),
+            ibge_code,
+        })
+        .collect()
+}
+
+/// Returns the states of a region (`N`, `NE`, `SE`, `S` or `CO`), sorted by
+/// name.
+///
+/// The match ignores case and surrounding whitespace; an unknown code returns
+/// an empty list.
+///
+/// # Examples
+///
+/// ```
+/// use brazilian_utils::state::list_by_region;
+///
+/// let south = list_by_region("s");
+/// assert_eq!(south.len(), 3);
+/// assert_eq!(south[0].code, "PR");
+///
+/// assert_eq!(list_by_region("Norte"), Vec::new());
+/// ```
+pub fn list_by_region(region_code: &str) -> Vec<State> {
+    let target = region_code.trim().to_uppercase();
+    list()
+        .into_iter()
+        .filter(|s| s.region_code == target)
+        .collect()
+}
+
+/// IBGE code of the capital of each state.
+const CAPITALS: &[(&str, &str)] = &[
+    ("AC", "1200401"),
+    ("AL", "2704302"),
+    ("AM", "1302603"),
+    ("AP", "1600303"),
+    ("BA", "2927408"),
+    ("CE", "2304400"),
+    ("DF", "5300108"),
+    ("ES", "3205309"),
+    ("GO", "5208707"),
+    ("MA", "2111300"),
+    ("MG", "3106200"),
+    ("MS", "5002704"),
+    ("MT", "5103403"),
+    ("PA", "1501402"),
+    ("PB", "2507507"),
+    ("PE", "2611606"),
+    ("PI", "2211001"),
+    ("PR", "4106902"),
+    ("RJ", "3304557"),
+    ("RN", "2408102"),
+    ("RO", "1100205"),
+    ("RR", "1400100"),
+    ("RS", "4314902"),
+    ("SC", "4205407"),
+    ("SE", "2800308"),
+    ("SP", "3550308"),
+    ("TO", "1721000"),
+];
+
+/// Returns the capital of a state from its two-letter code (sigla).
+///
+/// The match ignores case and surrounding whitespace. The capital of the
+/// Distrito Federal is Brasília.
+///
+/// # Examples
+///
+/// ```
+/// use brazilian_utils::state::get_capital;
+///
+/// let capital = get_capital("to").unwrap();
+/// assert_eq!(capital.name, "Palmas");
+/// assert_eq!(capital.code, "1721000");
+///
+/// assert_eq!(get_capital("ZZ"), None);
+/// ```
+pub fn get_capital(state_code: &str) -> Option<Municipality> {
+    let target = state_code.trim().to_uppercase();
+    CAPITALS
+        .iter()
+        .find(|(state, _)| *state == target)
+        .and_then(|(_, code)| municipality::get_by_code(code))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -219,5 +340,82 @@ mod tests {
         ];
         let actual: Vec<&str> = states.iter().map(|s| s.code.as_str()).collect();
         assert_eq!(actual, expected_order);
+    }
+
+    #[test]
+    fn test_get_capital_contract_cases() {
+        let cases: Vec<(&str, _)> = vec![
+            ("SP", Some(("3550308", "São Paulo", "SP"))),
+            ("to", Some(("1721000", "Palmas", "TO"))),
+            ("ZZ", None),
+            ("TO", Some(("1721000", "Palmas", "TO"))),
+            ("RR", Some(("1400100", "Boa Vista", "RR"))),
+            ("DF", Some(("5300108", "Brasília", "DF"))),
+            (" mg ", Some(("3106200", "Belo Horizonte", "MG"))),
+            ("rj", Some(("3304557", "Rio de Janeiro", "RJ"))),
+            ("PE", Some(("2611606", "Recife", "PE"))),
+            ("", None),
+            ("   ", None),
+            ("__proto__", None),
+            ("S P", None),
+            ("SPX", None),
+        ];
+        for (value, expected) in cases {
+            let result = get_capital(value);
+            assert_eq!(
+                result
+                    .as_ref()
+                    .map(|m| (m.code.as_str(), m.name.as_str(), m.state_code.as_str())),
+                expected,
+                "{value:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn test_list_by_region_contract_cases() {
+        let cases: Vec<(&str, Vec<&str>)> = vec![
+            ("co", vec!["DF", "GO", "MT", "MS"]),
+            ("X", vec![]),
+            ("N", vec!["AC", "AP", "AM", "PA", "RO", "RR", "TO"]),
+            (
+                "NE",
+                vec!["AL", "BA", "CE", "MA", "PB", "PE", "PI", "RN", "SE"],
+            ),
+            ("SE", vec!["ES", "MG", "RJ", "SP"]),
+            ("S", vec!["PR", "RS", "SC"]),
+            ("CO", vec!["DF", "GO", "MT", "MS"]),
+            (" co ", vec!["DF", "GO", "MT", "MS"]),
+            ("s", vec!["PR", "RS", "SC"]),
+            ("", vec![]),
+            ("Norte", vec![]),
+            ("C O", vec![]),
+            ("constructor", vec![]),
+        ];
+        for (value, expected) in cases {
+            let result = list_by_region(value);
+            assert_eq!(
+                result.iter().map(|s| s.code.as_str()).collect::<Vec<_>>(),
+                expected,
+                "{value:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn test_get_regions() {
+        let regions = get_regions();
+        let actual: Vec<(&str, &str, u32)> = regions
+            .iter()
+            .map(|r| (r.code.as_str(), r.name.as_str(), r.ibge_code))
+            .collect();
+        assert_eq!(actual, REGIONS);
+        assert_eq!(
+            REGIONS
+                .iter()
+                .map(|(code, _, _)| list_by_region(code).len())
+                .sum::<usize>(),
+            27
+        );
     }
 }

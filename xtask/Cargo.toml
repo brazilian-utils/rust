@@ -1,0 +1,15 @@
+[package]
+name = "xtask"
+version = "0.0.0"
+edition = "2021"
+description = "Generators of the tables in src/data, from their official sources"
+publish = false
+
+# Not a member of the published crate: it has its own dependencies.
+[workspace]
+
+[dependencies]
+chrono = "0.4"
+reqwest = { version = "0.12", features = ["blocking"] }
+serde_json = { version = "1.0", features = ["preserve_order"] }
+zip = { version = "9", default-features = false, features = ["deflate"] }

@@ -2,6 +2,7 @@
 ///
 /// Data source: IBGE Localidades API; see `src/data/municipalities.json`
 /// for provenance.
+use crate::area_code;
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::sync::OnceLock;
@@ -111,6 +112,126 @@ pub fn list(state_code: Option<&str>) -> Vec<Municipality> {
     result
 }
 
+/// Normalizes a name for a loose match: accents, case and the amount of
+/// whitespace are ignored.
+fn match_key(value: &str) -> String {
+    value
+        .nfd()
+        .filter(|c| !unicode_normalization::char::is_combining_mark(*c))
+        .collect::<String>()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .to_uppercase()
+}
+
+/// IBGE codes indexed by state and by [`match_key`] of the name.
+fn code_by_name() -> &'static HashMap<(String, String), String> {
+    static CODE_BY_NAME: OnceLock<HashMap<(String, String), String>> = OnceLock::new();
+    CODE_BY_NAME.get_or_init(|| {
+        entries()
+            .iter()
+            .map(|m| ((m.state_code.clone(), match_key(&m.name)), m.code.clone()))
+            .collect()
+    })
+}
+
+/// Municipalities indexed by DDD, in the order of the data file (the pt-BR
+/// collation).
+fn by_area_code() -> &'static HashMap<u32, Vec<&'static Municipality>> {
+    static BY_AREA_CODE: OnceLock<HashMap<u32, Vec<&'static Municipality>>> = OnceLock::new();
+    BY_AREA_CODE.get_or_init(|| {
+        let mut index: HashMap<u32, Vec<&'static Municipality>> = HashMap::new();
+        for m in entries() {
+            if let Some(area_code) = area_code::get_by_municipality_code(&m.code) {
+                index.entry(area_code).or_default().push(m);
+            }
+        }
+        index
+    })
+}
+
+/// Returns the 7-digit IBGE code of a municipality, from its name and state.
+///
+/// The name ignores accents, case and extra whitespace. The state is
+/// required because municipalities of different states share names. The
+/// lookup is offline.
+///
+/// # Arguments
+///
+/// * `municipality_name` - The name of the municipality.
+/// * `state_code` - The state (UF); case and surrounding whitespace are
+///   ignored.
+///
+/// # Returns
+///
+/// The IBGE code, or `None` when the state does not exist or has no
+/// municipality with that name.
+///
+/// # Examples
+///
+/// ```
+/// use brazilian_utils::municipality::get_code_by_name;
+///
+/// assert_eq!(get_code_by_name("São Paulo", "SP"), Some("3550308".to_string()));
+/// assert_eq!(get_code_by_name("bom jesus", "pi"), Some("2201903".to_string()));
+/// assert_eq!(get_code_by_name("Bom Jesus", "SP"), None);
+/// ```
+pub fn get_code_by_name(municipality_name: &str, state_code: &str) -> Option<String> {
+    let key = (
+        state_code.trim().to_uppercase(),
+        match_key(municipality_name),
+    );
+    code_by_name().get(&key).cloned()
+}
+
+/// Returns the municipalities that dial a DDD (area code).
+///
+/// The municipalities of the state the DDD is seated in come first, then
+/// those of the other states it serves; inside each state they are sorted by
+/// name (pt-BR collation).
+///
+/// # Arguments
+///
+/// * `area_code` - The DDD, with or without mask symbols.
+///
+/// # Returns
+///
+/// The municipalities, or an empty list when the DDD is not in use.
+///
+/// # Examples
+///
+/// ```
+/// use brazilian_utils::municipality::list_by_area_code;
+///
+/// let municipalities = list_by_area_code("(61)");
+/// assert_eq!(municipalities[0].name, "Brasília");
+/// assert_eq!(municipalities[1].state_code, "GO");
+///
+/// assert_eq!(list_by_area_code("20"), Vec::new());
+/// ```
+pub fn list_by_area_code(area_code: &str) -> Vec<Municipality> {
+    let digits: String = area_code.chars().filter(|c| c.is_ascii_digit()).collect();
+    let info = match digits.parse().ok().and_then(area_code::get_info) {
+        Some(info) => info,
+        None => return Vec::new(),
+    };
+    let municipalities = match by_area_code().get(&info.area_code) {
+        Some(municipalities) => municipalities,
+        None => return Vec::new(),
+    };
+
+    info.state_codes
+        .iter()
+        .flat_map(|state| {
+            municipalities
+                .iter()
+                .filter(move |m| &m.state_code == state)
+        })
+        .map(|m| (*m).clone())
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -144,5 +265,110 @@ mod tests {
 
         let all = list(None);
         assert!(all.len() > 5000);
+    }
+
+    #[test]
+    fn test_get_code_by_name_contract_cases() {
+        let cases: Vec<(&str, &str, _)> = vec![
+            ("Conceição do Coité", "Ba", Some("2908408".to_string())),
+            ("conceicao do coite", "BA", Some("2908408".to_string())),
+            ("CONCEIÇÃO DO COITÉ", "BA", Some("2908408".to_string())),
+            ("São Paulo", "SP", Some("3550308".to_string())),
+            ("sao paulo", "sp", Some("3550308".to_string())),
+            ("  sao  paulo ", "SP", Some("3550308".to_string())),
+            ("sao\tpaulo", "SP", Some("3550308".to_string())),
+            ("saopaulo", "SP", None),
+            ("Ceara-Mirim", "RN", Some("2402600".to_string())),
+            ("Paßos", "MG", Some("3147907".to_string())),
+            ("São Paulo", " Sp ", Some("3550308".to_string())),
+            ("Bom Jesus", "PI", Some("2201903".to_string())),
+            ("Bom Jesus", "RS", Some("4302303".to_string())),
+            ("São Paulo", "RJ", None),
+            ("Município Inexistente", "RS", None),
+            ("São Paulo", "XX", None),
+            ("São Paulo", "", None),
+            ("São Paulo", "SPX", None),
+            ("", "SP", None),
+            ("   ", "SP", None),
+        ];
+        for (name, state, expected) in cases {
+            assert_eq!(
+                get_code_by_name(name, state),
+                expected,
+                "{name:?} {state:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn test_list_by_area_code_contract_cases() {
+        let cases: Vec<(&str, Vec<&str>)> = vec![
+            (
+                "(61)",
+                vec![
+                    "5300108", "5200258", "5204003", "5205497", "5206206", "5208004", "5212501",
+                    "5215231", "5215603", "5217609", "5219753", "5221858", "5222203",
+                ],
+            ),
+            (
+                "68",
+                vec![
+                    "1200013", "1200054", "1200104", "1200138", "1200179", "1200203", "1200252",
+                    "1200302", "1200328", "1200336", "1200344", "1200351", "1200385", "1200807",
+                    "1200393", "1200401", "1200427", "1200435", "1200500", "1200450", "1200609",
+                    "1200708",
+                ],
+            ),
+            ("20", vec![]),
+            (
+                "95",
+                vec![
+                    "1400050", "1400027", "1400100", "1400159", "1400175", "1400209", "1400233",
+                    "1400282", "1400308", "1400407", "1400456", "1400472", "1400506", "1400605",
+                    "1400704",
+                ],
+            ),
+            (
+                "(0xx95)",
+                vec![
+                    "1400050", "1400027", "1400100", "1400159", "1400175", "1400209", "1400233",
+                    "1400282", "1400308", "1400407", "1400456", "1400472", "1400506", "1400605",
+                    "1400704",
+                ],
+            ),
+            ("", vec![]),
+            ("DDD", vec![]),
+        ];
+        for (value, expected) in cases {
+            let result = list_by_area_code(value);
+            assert_eq!(
+                result.iter().map(|m| m.code.as_str()).collect::<Vec<_>>(),
+                expected,
+                "{value:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn test_every_municipality_is_found_by_name() {
+        for m in entries() {
+            assert_eq!(
+                get_code_by_name(&m.name, &m.state_code).as_ref(),
+                Some(&m.code),
+                "{m:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn test_area_codes_list_every_municipality_once() {
+        let mut codes: Vec<String> = (11..=99)
+            .flat_map(|area_code: u32| list_by_area_code(&area_code.to_string()))
+            .map(|m| m.code)
+            .collect();
+        codes.sort();
+        let mut expected: Vec<String> = entries().iter().map(|m| m.code.clone()).collect();
+        expected.sort();
+        assert_eq!(codes, expected);
     }
 }
