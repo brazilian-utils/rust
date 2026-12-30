@@ -5,6 +5,16 @@ pub(crate) fn only_digits(value: &str) -> String {
     value.chars().filter(|c| c.is_ascii_digit()).collect()
 }
 
+/// Whether `c` is white space, as JavaScript's `\s` sees it.
+fn is_space(c: char) -> bool {
+    c == '\u{feff}' || (c.is_whitespace() && c != '\u{85}')
+}
+
+/// Removes the white space around `value`, as JavaScript's `trim` does.
+pub(crate) fn trim(value: &str) -> &str {
+    value.trim_matches(is_space)
+}
+
 /// Writes `value` into `pattern`, as far as the characters go.
 ///
 /// In the pattern, `0` takes the next character of the value, `*` takes it and

@@ -6,6 +6,7 @@ pub mod caepf;
 pub mod cbo;
 pub mod cei;
 pub mod cep;
+mod cep_lookup;
 pub mod certidao;
 pub mod cest;
 pub mod cfop;
