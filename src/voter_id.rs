@@ -5,15 +5,15 @@
 
 use crate::mask;
 use rand::Rng;
-use regex::Regex;
 use std::collections::HashMap;
-use std::sync::OnceLock;
 
 /// Validates a Brazilian voter ID number.
 ///
 /// A valid voter ID must:
-/// - Contain only digits
-/// - Have 12 digits (or 13 for SP and MG in special cases)
+/// - Have up to 12 digits: the zeros on the left of the sequential number may be
+///   missing
+/// - Have separators (white space, `.`, `-` or `/`) only around the value and
+///   between the printed groups
 /// - Have a valid federative union code (01-28)
 /// - Have valid check digits
 ///
@@ -31,53 +31,49 @@ use std::sync::OnceLock;
 /// use brazilian_utils::voter_id::is_valid;
 ///
 /// assert_eq!(is_valid("690847092828"), true);
-/// assert_eq!(is_valid("163204010922"), true);
+/// assert_eq!(is_valid("1632 0401 09 22"), true);
 /// assert_eq!(is_valid("123456789012"), false);
 /// ```
 pub fn is_valid(voter_id: &str) -> bool {
-    // Must contain only digits
-    if !voter_id.chars().all(|c| c.is_ascii_digit()) {
-        return false;
-    }
+    let digits = match read_digits(voter_id) {
+        Some(digits) => digits,
+        None => return false,
+    };
 
-    // Check length validity
-    if !is_length_valid(voter_id) {
-        return false;
-    }
-
-    // Extract parts
-    let sequential_number = get_sequential_number(voter_id);
-    let federative_union = get_federative_union(voter_id);
-    let verifying_digits = get_verifying_digits(voter_id);
-
-    // Ensure federative union is valid
+    let federative_union = get_federative_union(&digits);
     if !is_federative_union_valid(&federative_union) {
         return false;
     }
 
-    // Validate first check digit
-    let vd1 = calculate_vd1(&sequential_number, &federative_union);
-    if vd1
-        != verifying_digits
-            .chars()
-            .next()
-            .and_then(|c| c.to_digit(10))
-            .unwrap_or(99) as u8
-    {
-        return false;
-    }
-
-    // Validate second check digit
+    let vd1 = calculate_vd1(&get_sequential_number(&digits), &federative_union);
     let vd2 = calculate_vd2(&federative_union, vd1);
-    vd2 == verifying_digits
-        .chars()
-        .nth(1)
-        .and_then(|c| c.to_digit(10))
-        .unwrap_or(99) as u8
+    get_verifying_digits(&digits) == format!("{}{}", vd1, vd2)
 }
 
-/// Removes voter ID formatting and keeps only digits, capped to 12 digits
-/// (13 when the UF digits are SP or MG).
+/// Reads the 12 digits of a voter ID, completing the sequential number with
+/// zeros on the left.
+///
+/// Separators may surround the value and stand between the printed groups:
+/// `XXXX XXXX UF DD`.
+fn read_digits(voter_id: &str) -> Option<String> {
+    let mut reversed = String::new();
+    let value = voter_id.trim_matches(mask::is_separator);
+    for c in value.chars().rev() {
+        if c.is_ascii_digit() {
+            reversed.push(c);
+        } else if !mask::is_separator(c) || !matches!(reversed.len(), 2 | 4 | 8) {
+            return None;
+        }
+    }
+    if !(5..=12).contains(&reversed.len()) {
+        return None;
+    }
+
+    let digits: String = reversed.chars().rev().collect();
+    Some(format!("{:0>12}", digits))
+}
+
+/// Removes voter ID formatting and keeps only digits, capped to 12 digits.
 ///
 /// # Examples
 ///
@@ -85,23 +81,11 @@ pub fn is_valid(voter_id: &str) -> bool {
 /// use brazilian_utils::voter_id::parse;
 ///
 /// assert_eq!(parse("1234 5678 01 24"), "123456780124");
-/// assert_eq!(parse("1234 5678 8 01 91"), "1234567880191");
+/// assert_eq!(parse("1234 5678 01 24 99"), "123456780124");
 /// assert_eq!(parse(""), "");
 /// ```
 pub fn parse(value: &str) -> String {
-    let digits: String = value.chars().filter(|c| c.is_ascii_digit()).collect();
-
-    if digits.len() > 12 {
-        let candidate13: String = digits.chars().take(13).collect();
-        if candidate13.len() == 13 {
-            let uf = &candidate13[9..11];
-            if uf == "01" || uf == "02" {
-                return candidate13;
-            }
-        }
-    }
-
-    digits.chars().take(12).collect()
+    mask::only_digits(value).chars().take(12).collect()
 }
 
 /// Removes the formatting symbols (whitespace and dots; keeps everything
@@ -143,7 +127,7 @@ pub fn remove_symbols(value: &str) -> String {
 /// assert_eq!(format_voter_id("123456789012"), None);
 /// ```
 pub fn format_voter_id(voter_id: &str) -> Option<String> {
-    if !is_valid(voter_id) {
+    if read_digits(voter_id).as_deref() != Some(voter_id) || !is_valid(voter_id) {
         return None;
     }
 
@@ -203,11 +187,12 @@ pub fn format(value: &str, options: Option<FormatVoterIdOptions>) -> String {
 ///
 /// # Arguments
 ///
-/// * `federative_union` - Optional UF code (e.g., "SP", "RJ"). Default is "ZZ" for foreigners.
+/// * `federative_union` - Optional UF code (e.g., "SP", "RJ"). A missing or unknown
+///   code gives a voter ID from abroad ("ZZ").
 ///
 /// # Returns
 ///
-/// `Some(String)` with a valid voter ID, or `None` if the UF is invalid
+/// `Some(String)` with a valid voter ID
 ///
 /// # Example
 ///
@@ -223,41 +208,15 @@ pub fn format(value: &str, options: Option<FormatVoterIdOptions>) -> String {
 /// ```
 pub fn generate(federative_union: Option<&str>) -> Option<String> {
     let ufs = get_uf_map();
+    let uf = federative_union.unwrap_or("ZZ").trim().to_uppercase();
+    let uf_number = ufs.get(uf.as_str()).or_else(|| ufs.get("ZZ"))?;
 
-    let uf = federative_union.unwrap_or("ZZ").to_uppercase();
+    let mut rng = rand::thread_rng();
+    let sequential_number = format!("{:08}", rng.gen_range(0..100000000));
+    let vd1 = calculate_vd1(&sequential_number, uf_number);
+    let vd2 = calculate_vd2(uf_number, vd1);
 
-    if let Some(uf_number) = ufs.get(uf.as_str()) {
-        if is_federative_union_valid(uf_number) {
-            let mut rng = rand::thread_rng();
-            let sequential_number = format!("{:08}", rng.gen_range(0..100000000));
-
-            let vd1 = calculate_vd1(&sequential_number, uf_number);
-            let vd2 = calculate_vd2(uf_number, vd1);
-
-            return Some(format!("{}{}{}{}", sequential_number, uf_number, vd1, vd2));
-        }
-    }
-
-    None
-}
-
-/// Check if the length of the voter ID is valid.
-///
-/// Typically 12 digits, but can be 13 for SP and MG (edge case with 9-digit sequential number).
-fn is_length_valid(voter_id: &str) -> bool {
-    let len = voter_id.len();
-
-    if len == 12 {
-        return true;
-    }
-
-    // Edge case: SP and MG with 9-digit sequential number
-    if len == 13 {
-        let federative_union = get_federative_union(voter_id);
-        return federative_union == "01" || federative_union == "02";
-    }
-
-    false
+    Some(format!("{}{}{}{}", sequential_number, uf_number, vd1, vd2))
 }
 
 /// Get the sequential number (first 8 digits) from a voter ID.
@@ -432,23 +391,11 @@ pub struct VoterIdInfo {
 /// assert_eq!(get_info("123456789012"), None);
 /// ```
 pub fn get_info(voter_id: &str) -> Option<VoterIdInfo> {
-    static FORMAT: OnceLock<Regex> = OnceLock::new();
-    let format = FORMAT.get_or_init(|| {
-        Regex::new(concat!(
-            r"^[\s.\-/]*(?:(?:[0-9]{1,4}[\s.\-/]*)?[0-9]{4}|[0-9]{1,3})",
-            r"[\s.\-/]*[0-9]{2}[\s.\-/]*[0-9]{2}[\s.\-/]*$"
-        ))
-        .expect("Invalid voter ID regex")
-    });
-    if !format.is_match(voter_id) {
+    if !is_valid(voter_id) {
         return None;
     }
 
-    let digits: String = voter_id.chars().filter(|c| c.is_ascii_digit()).collect();
-    let digits = format!("{:0>12}", digits);
-    if !is_valid(&digits) {
-        return None;
-    }
+    let digits = read_digits(voter_id)?;
 
     let federative_union = get_federative_union(&digits);
     let state_code = get_uf_map()
@@ -517,8 +464,9 @@ mod tests {
         assert!(is_valid(&voter_id_zz));
         assert_eq!(get_federative_union(&voter_id_zz), "28");
 
-        // Invalid UF
-        assert_eq!(generate(Some("XX")), None);
+        // An unknown state gives a voter ID from abroad
+        let unknown = generate(Some("XX")).unwrap();
+        assert_eq!(get_federative_union(&unknown), "28");
     }
 
     #[test]
@@ -579,18 +527,11 @@ mod tests {
     }
 
     #[test]
-    fn test_is_length_valid() {
-        assert!(is_length_valid("690847092828")); // 12 digits
-        assert!(!is_length_valid("123")); // Too short
-        assert!(!is_length_valid("12345678901234")); // Too long (14)
-    }
-
-    #[test]
     fn test_parse() {
         assert_eq!(parse("1234 5678 01 24"), "123456780124");
         assert_eq!(parse("123456780124"), "123456780124");
         assert_eq!(parse(""), "");
-        assert_eq!(parse("1234 5678 8 01 91"), "1234567880191");
+        assert_eq!(parse("1234 5678 8 01 91"), "123456788019");
     }
 
     #[test]
@@ -784,5 +725,20 @@ mod tests {
             ..Default::default()
         });
         assert_eq!(format("690847092828", hidden), "***8 4709 28 **");
+    }
+
+    #[test]
+    fn test_is_valid_with_mask() {
+        assert!(is_valid("1632 0401 09 22"));
+        assert!(is_valid("-16320401.09/22-"));
+        assert!(!is_valid("16 320401 0922"));
+        assert!(!is_valid("1632a0401 09 22"));
+        assert_eq!(format_voter_id("1632 0401 09 22"), None);
+
+        // The zeros on the left may be missing
+        let vd1 = calculate_vd1("00000012", "03");
+        let short = format!("1203{}{}", vd1, calculate_vd2("03", vd1));
+        assert!(is_valid(&short));
+        assert!(!is_valid(&short[2..]));
     }
 }

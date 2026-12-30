@@ -155,7 +155,8 @@ pub fn generate() -> String {
 ///
 /// # Arguments
 ///
-/// * `cnh` - CNH string (symbols will be ignored).
+/// * `cnh` - CNH string. White space, `.`, `-` and `/` are ignored; any other
+///   character makes it invalid.
 ///
 /// # Returns
 ///
@@ -172,14 +173,8 @@ pub fn generate() -> String {
 /// assert_eq!(is_valid_cnh("987654321-09"), true);
 /// ```
 pub fn is_valid_cnh(cnh: &str) -> bool {
-    // Clean the input and check for numbers only
-    let cnh_digits: String = cnh.chars().filter(|c| c.is_ascii_digit()).collect();
-
-    if cnh_digits.is_empty() {
-        return false;
-    }
-
-    if cnh_digits.len() != 11 {
+    let cnh_digits = mask::strip_separators(cnh);
+    if cnh_digits.len() != 11 || !cnh_digits.bytes().all(|b| b.is_ascii_digit()) {
         return false;
     }
 
@@ -338,7 +333,8 @@ mod tests {
         assert!(is_valid_cnh("097-703-047-34"));
         assert!(is_valid_cnh("097.703.047.34"));
         assert!(is_valid_cnh("097 703 047 34"));
-        assert!(is_valid_cnh("(097)703-047-34"));
+        assert!(!is_valid_cnh("(097)703-047-34"));
+        assert!(!is_valid_cnh("09770304734a"));
     }
 
     #[test]

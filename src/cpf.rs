@@ -1,7 +1,5 @@
 use crate::mask;
 use rand::Rng;
-use regex::Regex;
-use std::sync::OnceLock;
 
 const SIZE: usize = 11;
 
@@ -73,7 +71,7 @@ pub fn remove_symbols(dirty: &str) -> String {
 /// assert_eq!(format_cpf("12345678901"), None);
 /// ```
 pub fn format_cpf(cpf: &str) -> Option<String> {
-    if !is_valid(cpf) {
+    if !validate(cpf) {
         return None;
     }
 
@@ -198,9 +196,13 @@ pub fn validate(cpf: &str) -> bool {
 /// This function does not verify the existence of the CPF; it only
 /// validates the format of the string.
 ///
+/// Use [`validate`] to accept only the 11 bare digits.
+///
 /// # Arguments
 ///
-/// * `cpf` - The CPF to be validated, an 11-digit string.
+/// * `cpf` - The CPF to be validated, with or without the mask. White space,
+///   `.`, `-` and `/` are accepted between the printed groups, and white space
+///   around the value.
 ///
 /// # Returns
 ///
@@ -212,11 +214,16 @@ pub fn validate(cpf: &str) -> bool {
 /// use brazilian_utils::cpf::is_valid;
 ///
 /// assert_eq!(is_valid("82178537464"), true);
+/// assert_eq!(is_valid("821.785.374-64"), true);
+/// assert_eq!(is_valid("8217.85374-64"), false);
 /// assert_eq!(is_valid("55550207753"), true);
 /// assert_eq!(is_valid("00011122233"), false);
 /// ```
 pub fn is_valid(cpf: &str) -> bool {
-    validate(cpf)
+    match mask::digit_groups(cpf, &[3, 3, 3, 2]) {
+        Some(digits) => validate(&digits),
+        None => false,
+    }
 }
 
 /// Generate a random valid CPF (Brazilian Individual Taxpayer Number) digit string.
@@ -414,20 +421,11 @@ pub struct CpfInfo {
 /// assert_eq!(get_info("00000000000"), None);
 /// ```
 pub fn get_info(cpf: &str) -> Option<CpfInfo> {
-    static FORMAT: OnceLock<Regex> = OnceLock::new();
-    let format = FORMAT.get_or_init(|| {
-        Regex::new(r"^[0-9]{3}[\s.\-/]*[0-9]{3}[\s.\-/]*[0-9]{3}[\s.\-/]*[0-9]{2}$")
-            .expect("Invalid CPF regex")
-    });
-    if !format.is_match(cpf.trim()) {
+    if !is_valid(cpf) {
         return None;
     }
 
-    let digits = parse(cpf);
-    if !is_valid(&digits) {
-        return None;
-    }
-
+    let digits = mask::only_digits(cpf);
     let region: usize = digits[8..9].parse().ok()?;
     Some(CpfInfo {
         base: digits[0..8].to_string(),
@@ -512,7 +510,6 @@ mod tests {
 
         // Invalid CPFs - non-digits
         assert!(!is_valid("1112223334-"));
-        assert!(!is_valid("111.444.777-35"));
 
         // Invalid CPFs - blacklisted sequences
         for input in BLACKLIST.iter() {
@@ -847,5 +844,17 @@ mod tests {
         assert_eq!(&generate_for_state(" sp ")[8..9], "8");
         assert!(is_valid(&generate_for_state("XX")));
         assert!(is_valid(&generate_for_state("")));
+    }
+
+    #[test]
+    fn test_is_valid_with_mask() {
+        assert!(is_valid("111.444.777-35"));
+        assert!(is_valid(" 111 444 777/35\n"));
+        assert!(!is_valid("1114.44.777-35"));
+        assert!(!is_valid("111.444.777-35."));
+        assert!(!is_valid("111_444_777-35"));
+        assert!(!is_valid("111.111.111-11"));
+        assert!(!validate("111.444.777-35"));
+        assert_eq!(format_cpf("111.444.777-35"), None);
     }
 }

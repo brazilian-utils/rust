@@ -73,6 +73,9 @@ pub fn format_with_options(value: &str, options: Option<FormatCnsOptions>) -> St
 /// modulus-11 check (weights 15 down to 1 over all 15 digits, remainder
 /// must be 0).
 ///
+/// A number starting with 1 or 2 must also carry the suffix `000` or `001`
+/// before the check digit.
+///
 /// Accepts the bare digits or the printed 3-4-4-4 groups split by
 /// whitespace, `.`, `-` or `/`.
 ///
@@ -87,27 +90,39 @@ pub fn format_with_options(value: &str, options: Option<FormatCnsOptions>) -> St
 /// assert!(!is_valid("123456789010001"));
 /// ```
 pub fn is_valid(value: &str) -> bool {
-    let cleaned: String = value
-        .chars()
-        .filter(|c| !c.is_whitespace() && *c != '.' && *c != '-' && *c != '/')
-        .collect();
+    let digits = match mask::digit_groups(value, &[3, 4, 4, 4]) {
+        Some(digits) => digits,
+        None => return false,
+    };
 
-    if cleaned.len() != 15 || !cleaned.chars().all(|c| c.is_ascii_digit()) {
-        return false;
+    match digits.as_bytes()[0] {
+        b'1' | b'2' => is_valid_definitive(&digits),
+        b'7'..=b'9' => weighted_sum(&digits) % 11 == 0,
+        _ => false,
     }
+}
 
-    match cleaned.chars().next() {
-        Some('1') | Some('2') | Some('7') | Some('8') | Some('9') => {}
-        _ => return false,
-    }
+/// Weights 15, 14, 13... from left to right.
+fn weighted_sum(digits: &str) -> u32 {
+    digits
+        .bytes()
+        .zip((1..=15).rev())
+        .map(|(digit, weight)| u32::from(digit - b'0') * weight)
+        .sum()
+}
 
-    let sum: u32 = cleaned
-        .chars()
-        .enumerate()
-        .map(|(i, c)| c.to_digit(10).unwrap_or(0) * (15 - i as u32))
-        .sum();
+/// A definitive number is a PIS, the suffix `000` (or `001`, when the check
+/// digit would be 10) and the check digit.
+fn is_valid_definitive(digits: &str) -> bool {
+    let (base, ending) = digits.split_at(11);
+    let sum = weighted_sum(base);
 
-    sum % 11 == 0
+    let expected = match 11 - sum % 11 {
+        10 => format!("001{}", 11 - (sum + 2) % 11),
+        11 => "0000".to_string(),
+        digit => format!("000{}", digit),
+    };
+    ending == expected
 }
 
 /// Removes CNS formatting and keeps only digits, capped to 15 digits.
@@ -174,5 +189,13 @@ mod tests {
         assert_eq!(format_with_options("89010001", None), format("89010001"));
         assert_eq!(format_with_options("", pad(true)), "");
         assert_eq!(format_with_options("abc", pad(true)), "");
+    }
+
+    #[test]
+    fn test_is_valid_definitive_suffix() {
+        // Both sums are multiples of 11, but only the first one carries `000`
+        assert!(is_valid("123456789010000"));
+        assert_eq!(weighted_sum("123456789010019") % 11, 0);
+        assert!(!is_valid("1234 5678 9010 000"));
     }
 }

@@ -1,3 +1,5 @@
+use crate::mask;
+
 /// Brazilian passport number utilities.
 use rand::Rng;
 
@@ -54,7 +56,7 @@ pub fn format(passport: &str) -> String {
 /// assert!(!is_valid("1112223334-"));
 /// ```
 pub fn is_valid(passport: &str) -> bool {
-    let cleaned = parse(passport);
+    let cleaned = mask::only_alphanumerics(passport);
     if cleaned.len() != 8 {
         return false;
     }
@@ -140,5 +142,11 @@ mod tests {
             assert_eq!(passport.len(), 8);
             assert!(is_valid(&passport));
         }
+    }
+
+    #[test]
+    fn test_is_valid_rejects_extra_characters() {
+        assert!(is_valid(" dc-221345 "));
+        assert!(!is_valid("DC-221345extra"));
     }
 }

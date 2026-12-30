@@ -1,7 +1,5 @@
 use crate::mask;
 use rand::Rng;
-use regex::Regex;
-use std::sync::OnceLock;
 
 const SIZE: usize = 14;
 
@@ -60,7 +58,7 @@ pub fn remove_symbols(dirty: &str) -> String {
 /// assert_eq!(format_cnpj("98765432100100"), None);
 /// ```
 pub fn format_cnpj(cnpj: &str) -> Option<String> {
-    if !is_valid(cnpj, None) {
+    if !validate(cnpj) {
         return None;
     }
 
@@ -294,12 +292,16 @@ fn is_valid_checksum_alnum(cnpj: &str) -> bool {
 /// This function does not verify the existence of the CNPJ; it only
 /// validates the format of the string.
 ///
+/// Use [`validate`] to accept only the 14 bare digits.
+///
 /// # Arguments
 ///
-/// * `cnpj` - The CNPJ to be validated, a 14-character string.
+/// * `cnpj` - The CNPJ to be validated, with or without the mask. White space,
+///   `.`, `-` and `/` are accepted between the printed groups, and white space
+///   around the value.
 /// * `version` - The CNPJ format: `1` (the default, numeric-only) or `2`
 ///   (the alphanumeric format of IN RFB 2.119, which additionally accepts
-///   uppercase letters in the first 12 characters).
+///   letters in the first 12 characters).
 ///
 /// # Returns
 ///
@@ -311,13 +313,28 @@ fn is_valid_checksum_alnum(cnpj: &str) -> bool {
 /// use brazilian_utils::cnpj::is_valid;
 ///
 /// assert_eq!(is_valid("03560714000142", None), true);
+/// assert_eq!(is_valid("03.560.714/0001-42", None), true);
 /// assert_eq!(is_valid("00111222000133", None), false);
 /// ```
 pub fn is_valid(cnpj: &str, version: Option<u8>) -> bool {
-    match version.unwrap_or(1) {
-        2 => is_valid_checksum_alnum(cnpj),
-        _ => validate(cnpj),
+    let characters = match mask::groups(cnpj, &[2, 3, 3, 4, 2]) {
+        Some(characters) => characters,
+        None => return false,
+    };
+
+    if characters.bytes().all(|b| b.is_ascii_digit()) {
+        validate(&characters)
+    } else {
+        version == Some(2) && is_valid_checksum_alnum(&characters)
     }
+}
+
+/// The branch number, or a random one when it is missing or outside 1 to 9999.
+fn branch_or_random(branch: Option<u32>) -> String {
+    let number = branch
+        .filter(|number| (1..=9999).contains(number))
+        .unwrap_or_else(|| rand::thread_rng().gen_range(1..=9999));
+    format!("{:04}", number)
 }
 
 /// Generates a random valid numeric (v1) CNPJ digit string.
@@ -325,19 +342,16 @@ pub fn is_valid(cnpj: &str, version: Option<u8>) -> bool {
 /// An optional branch number parameter can be given; it defaults to 1.
 fn generate_numeric(branch: Option<u32>) -> String {
     let mut rng = rand::thread_rng();
-
-    let mut branch_num = branch.unwrap_or(1);
-    branch_num %= 10000;
-    if branch_num == 0 {
-        branch_num = 1;
+    loop {
+        let base = format!(
+            "{:08}{}",
+            rng.gen_range(0..=99_999_999),
+            branch_or_random(branch)
+        );
+        if !mask::is_repeated(&base) {
+            return format!("{}{}", base, compute_checksum(&base));
+        }
     }
-
-    let branch_str = format!("{:04}", branch_num);
-    let base_num = format!("{:08}", rng.gen_range(0..=99999999));
-    let base = format!("{}{}", base_num, branch_str);
-
-    let checksum = compute_checksum(&base);
-    format!("{}{}", base, checksum)
 }
 
 /// Computes the 2 check digits for a 12-character alphanumeric CNPJ base
@@ -356,28 +370,29 @@ fn compute_checksum_alnum(base12: &str) -> String {
 /// computed check digits.
 fn generate_alnum(branch: Option<u32>) -> String {
     let mut rng = rand::thread_rng();
+    let mut characters = |length: usize| -> String {
+        (0..length)
+            .map(|_| ALNUM_ALPHABET[rng.gen_range(0..ALNUM_ALPHABET.len())] as char)
+            .collect()
+    };
 
-    let base8: String = (0..8)
-        .map(|_| ALNUM_ALPHABET[rng.gen_range(0..ALNUM_ALPHABET.len())] as char)
-        .collect();
-
-    let mut branch_num = branch.unwrap_or_else(|| rng.gen_range(1..=9999));
-    branch_num %= 10000;
-    if branch_num == 0 {
-        branch_num = 1;
+    loop {
+        let root = characters(8);
+        let branch = match branch {
+            Some(number) if (1..=9999).contains(&number) => format!("{:04}", number),
+            _ => characters(4),
+        };
+        let base = format!("{}{}", root, branch);
+        if branch != "0000" && !mask::is_repeated(&base) {
+            return format!("{}{}", base, compute_checksum_alnum(&base));
+        }
     }
-    let branch_str = format!("{:04}", branch_num);
-
-    let base12 = format!("{}{}", base8, branch_str);
-    let checksum = compute_checksum_alnum(&base12);
-    format!("{}{}", base12, checksum)
 }
 
 /// Generates a random valid CNPJ digit string.
 ///
-/// An optional branch number parameter can be given; it defaults to 1 for
-/// the numeric (v1) format, or a random 1-9999 branch for the alphanumeric
-/// (v2) format.
+/// The branch is random when it is missing or outside 1 to 9999. In the
+/// alphanumeric (v2) format, a random branch may have letters.
 ///
 /// # Arguments
 ///
@@ -523,28 +538,11 @@ pub struct CnpjInfo {
 /// assert_eq!(get_info("00000000000000", None), None);
 /// ```
 pub fn get_info(cnpj: &str, version: Option<u8>) -> Option<CnpjInfo> {
-    static FORMAT: OnceLock<Regex> = OnceLock::new();
-    let format = FORMAT.get_or_init(|| {
-        Regex::new(concat!(
-            r"^[0-9A-Z]{2}[\s.\-/]*[0-9A-Z]{3}[\s.\-/]*[0-9A-Z]{3}",
-            r"[\s.\-/]*[0-9A-Z]{4}[\s.\-/]*[0-9]{2}$"
-        ))
-        .expect("Invalid CNPJ regex")
-    });
-    let upper = cnpj.trim().to_ascii_uppercase();
-    if !format.is_match(&upper) {
+    if !is_valid(cnpj, version) {
         return None;
     }
 
-    let clean: String = upper
-        .chars()
-        .filter(|c| c.is_ascii_alphanumeric())
-        .collect();
-    // An all-digit CNPJ follows the numeric rules in both versions.
-    let is_numeric = clean.chars().all(|c| c.is_ascii_digit());
-    if !is_valid(&clean, if is_numeric { None } else { version }) {
-        return None;
-    }
+    let clean = mask::only_alphanumerics(cnpj);
 
     Some(CnpjInfo {
         root: clean[0..8].to_string(),
@@ -743,21 +741,18 @@ mod tests {
     }
 
     #[test]
-    fn test_generate_with_zero_branch() {
-        // Branch 0 should become 1
-        let cnpj = generate(Some(0), None);
-        assert!(is_valid(&cnpj, None));
-        // Branch should be "0001"
-        assert_eq!(&cnpj[8..12], "0001");
-    }
-
-    #[test]
-    fn test_generate_branch_modulo() {
-        // Branch larger than 9999 should wrap around
-        let cnpj = generate(Some(10000), None);
-        assert!(is_valid(&cnpj, None));
-        // Should wrap to 0, then become 1
-        assert_eq!(&cnpj[8..12], "0001");
+    fn test_generate_with_random_branch() {
+        for branch in [None, Some(0), Some(10000)] {
+            for version in [1, 2] {
+                let branches: std::collections::HashSet<String> = (0..50)
+                    .map(|_| generate(branch, Some(version)))
+                    .inspect(|cnpj| assert!(is_valid(cnpj, Some(version)), "{}", cnpj))
+                    .map(|cnpj| cnpj[8..12].to_string())
+                    .collect();
+                assert!(branches.len() > 1);
+                assert!(!branches.contains("0000"));
+            }
+        }
     }
 
     #[test]
@@ -991,5 +986,17 @@ mod tests {
             "123450135"
         );
         assert_eq!(parse_with_version("", Some(2)), "");
+    }
+
+    #[test]
+    fn test_is_valid_with_mask() {
+        assert!(is_valid(" 03.560.714/0001-42 ", None));
+        assert!(is_valid("03560714 0001 42", None));
+        assert!(!is_valid("0356.0714/0001-42", None));
+        assert!(!is_valid("03_560.714/0001-42", None));
+        assert!(is_valid("12.abc.345/01de-35", Some(2)));
+        assert!(!is_valid("12.ABC.345/01DE-35", None));
+        assert!(!is_valid("11.111.111/1111-11", Some(2)));
+        assert_eq!(format_cnpj("03.560.714/0001-42"), None);
     }
 }
