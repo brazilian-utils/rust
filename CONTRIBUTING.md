@@ -199,6 +199,7 @@ The files below are generated from their official source by `xtask/`, a separate
 | `ibs_cbs` | `cstIbsCbs.json`, `classTrib.json` | Portal Nacional da NF-e | `diversos.html`, `informes_tecnicos.html`, `classificacao_tributaria.xlsx` |
 | `isbn_ranges` | `isbnRanges.json` | International ISBN Agency, RangeMessage | `export_rangemessage.xml` |
 | `legal_natures` | `legalNature.json` | IBGE/CONCLA, Natureza Jurídica 2021 | `CONCLA-TNJ2021-EstruturaDetalhada.pdf` |
+| `municipalities` | `municipalities.json` | IBGE, API de localidades | `municipios.json` |
 | `municipality_area_codes` | `municipalityAreaCodes.json` | Anatel, PGCN | `pgcn.zip` |
 | `nbs` | `nbs.json` | MDIC, NBS 2.0 | `NBSa_2-0.csv` |
 | `ncm` | `ncm.json` | Portal Único Siscomex | `ncm.json` |
@@ -504,6 +505,7 @@ Os arquivos abaixo são gerados a partir da fonte oficial por `xtask/`, uma crat
 | `ibs_cbs` | `cstIbsCbs.json`, `classTrib.json` | Portal Nacional da NF-e | `diversos.html`, `informes_tecnicos.html`, `classificacao_tributaria.xlsx` |
 | `isbn_ranges` | `isbnRanges.json` | International ISBN Agency, RangeMessage | `export_rangemessage.xml` |
 | `legal_natures` | `legalNature.json` | IBGE/CONCLA, Natureza Jurídica 2021 | `CONCLA-TNJ2021-EstruturaDetalhada.pdf` |
+| `municipalities` | `municipalities.json` | IBGE, API de localidades | `municipios.json` |
 | `municipality_area_codes` | `municipalityAreaCodes.json` | Anatel, PGCN | `pgcn.zip` |
 | `nbs` | `nbs.json` | MDIC, NBS 2.0 | `NBSa_2-0.csv` |
 | `ncm` | `ncm.json` | Portal Único Siscomex | `ncm.json` |
