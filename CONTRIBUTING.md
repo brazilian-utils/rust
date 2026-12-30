@@ -168,6 +168,22 @@ When adding a new Brazilian document or utility:
 7. Update README.md with the new module information
 8. Add integration tests in `src/lib.rs`
 
+## API Contract
+
+`api-contract/` holds the test cases that every Brazilian Utils library shares, copied from [brazilian-utils/docs](https://github.com/brazilian-utils/docs). `tests/api_contract.rs` runs them with `cargo test`, one test per case.
+
+```bash
+# One function of the contract
+cargo test --test api_contract cpf.isValid
+
+# Every case, including the ones listed in skip.json
+API_CONTRACT_NO_SKIP=1 cargo test --test api_contract
+```
+
+- Do not edit `api-contract/cases`: the contract changes in the docs repository.
+- `api-contract/skip.json` lists each case that does not pass, with the reason. `not expressible in Rust` is a value that the type of the argument does not accept.
+- When you add a function of the contract, register it in `registry()`, in `tests/api_contract.rs`.
+
 ## Data Tables
 
 The files below are generated from their official source by `xtask/`, a separate crate that is not published. Do not edit them by hand:
@@ -448,6 +464,22 @@ Ao adicionar um novo documento brasileiro ou utilitário:
 6. Crie um exemplo de demonstração no diretório `examples/`
 7. Atualize o README.md com as informações do novo módulo
 8. Adicione testes de integração em `src/lib.rs`
+
+## Contrato da API
+
+`api-contract/` tem os casos de teste que todas as bibliotecas Brazilian Utils compartilham, copiados de [brazilian-utils/docs](https://github.com/brazilian-utils/docs). `tests/api_contract.rs` executa esses casos com `cargo test`, um teste por caso.
+
+```bash
+# Uma função do contrato
+cargo test --test api_contract cpf.isValid
+
+# Todos os casos, inclusive os listados em skip.json
+API_CONTRACT_NO_SKIP=1 cargo test --test api_contract
+```
+
+- Não edite `api-contract/cases`: o contrato muda no repositório docs.
+- `api-contract/skip.json` lista cada caso que não passa, com o motivo. `not expressible in Rust` é um valor que o tipo do argumento não aceita.
+- Ao adicionar uma função do contrato, registre-a em `registry()`, em `tests/api_contract.rs`.
 
 ## Tabelas de Dados
 
