@@ -20,7 +20,7 @@ pub struct IsValidRegistroProfissionalParams {
     /// The council: `"OAB"`, `"CRM"`, `"CRO"`, `"CRP"` or `"CRC"`,
     /// in upper case.
     pub council: String,
-    /// The expected state (UF), when known. Ignored for CRP.
+    /// The expected state (UF), when known. Ignored for CRP and when empty.
     pub state: Option<String>,
 }
 
@@ -121,8 +121,8 @@ pub fn is_valid(params: &IsValidRegistroProfissionalParams) -> bool {
     let state = params
         .state
         .as_ref()
-        .map(|state| state.trim().to_uppercase())
-        .filter(|state| !state.is_empty());
+        .filter(|state| !state.is_empty())
+        .map(|state| state.trim().to_uppercase());
     let state = state.as_deref();
 
     let result = match params.council.as_str() {
@@ -204,5 +204,7 @@ mod tests {
         assert!(!is_valid(&params("SP-123456/O-3 T-XX", "CRC", None)));
         assert!(!is_valid(&params("123456_SP", "OAB", None)));
         assert!(!is_valid(&params("123456/SP", "oab", None)));
+        assert!(is_valid(&params("123456/SP", "OAB", Some(""))));
+        assert!(!is_valid(&params("123456/SP", "OAB", Some("  "))));
     }
 }
