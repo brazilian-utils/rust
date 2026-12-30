@@ -629,6 +629,17 @@ mod tests {
     use super::*;
 
     #[test]
+    fn test_bank_code_starting_with_8() {
+        let line = "83894486665190401912524767836109153622017678748";
+        let masked = "83894.48666 51904.019125 24767.836109 1 53622017678748";
+        assert!(is_valid(line));
+        assert_eq!(format(line), masked);
+        assert_eq!(format_with_options(line, None), masked);
+        assert_eq!(parse(masked), line);
+        assert_eq!(get_info(line, None).unwrap().bank_code, "838");
+    }
+
+    #[test]
     fn test_only_numbers() {
         assert_eq!(only_numbers("123.456.789-01"), "12345678901");
         assert_eq!(
