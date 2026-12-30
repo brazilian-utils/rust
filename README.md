@@ -34,6 +34,7 @@ Esta biblioteca fornece utilitários abrangentes para manipular documentos, iden
 - **CAEPF** (Cadastro de Atividade Econômica da Pessoa Física) - Validação e formatação
 - **CEI** (Cadastro Específico do INSS) - Validação e formatação
 - **CNO** (Cadastro Nacional de Obras) - Validação e formatação
+- **Inscrição SUFRAMA** - Validação, formatação e geração
 
 #### 🚗 Veículos e Transporte
 
@@ -57,6 +58,8 @@ Esta biblioteca fornece utilitários abrangentes para manipular documentos, iden
 - **Chave de Acesso da NF-e** - Validação e leitura da chave de 44 dígitos (NF-e, NFC-e, CT-e, MDF-e e outros DF-e)
 - **Chave de Acesso da NFS-e** - Validação e leitura da chave de 50 caracteres do Sistema Nacional NFS-e
 - **Inscrição Estadual (IE)** - Validação estrutural por estado
+- **GTIN** (Código de Barras de Produto) - Validação e leitura de GTIN-8, 12, 13 e 14
+- **ISBN** - Validação, formatação e leitura do ISBN-13
 - **CBO** (Classificação Brasileira de Ocupações) - Validação e consulta de descrição oficial
 - **CEST** (Código Especificador da Substituição Tributária) - Validação, formatação e consulta
 - **CST-IBS/CBS e cClassTrib** - Validação e consulta dos códigos da reforma tributária
@@ -573,6 +576,24 @@ assert!(ie::is_valid("123456789012", "SP"));
 assert!(!ie::is_valid("123456789012", "RJ"));
 ```
 
+#### GTIN, ISBN e SUFRAMA
+
+```rust
+use brazilian_utils::{gtin, isbn, suframa};
+
+// GTIN: validar e ler
+assert!(gtin::is_valid("7890000000017", None));
+assert!(gtin::get_info("7890000000017").unwrap().is_brazilian);
+
+// ISBN: validar e formatar
+assert!(isbn::is_valid("978-85-333-0227-3"));
+assert_eq!(isbn::format("9788533302273"), "978-85-333-0227-3");
+
+// Inscrição SUFRAMA: validar e formatar
+assert!(suframa::is_valid("123456789"));
+assert_eq!(suframa::format("123456789"), "12.3456.789");
+```
+
 #### Banco, Conta Bancária e IBAN
 
 ```rust
@@ -762,6 +783,7 @@ This library provides comprehensive utilities for handling Brazilian documents, 
 - **CAEPF** (individual taxpayer's economic activity registry) - Validation and formatting
 - **CEI** (INSS-specific registry) - Validation and formatting
 - **CNO** (National Registry of Construction Works) - Validation and formatting
+- **SUFRAMA Registration** - Validation, formatting and generation
 
 #### 🚗 Vehicle & Transportation
 
@@ -785,6 +807,8 @@ This library provides comprehensive utilities for handling Brazilian documents, 
 - **NF-e Access Key** - Validation and parsing of the 44-digit key (NF-e, NFC-e, CT-e, MDF-e and other DF-e)
 - **NFS-e Access Key** - Validation and parsing of the 50-character key of the Sistema Nacional NFS-e
 - **State Tax Registration (IE)** - Structural validation per state
+- **GTIN** (Product Barcode Number) - Validation and parsing of GTIN-8, 12, 13 and 14
+- **ISBN** - Validation, formatting and parsing of the ISBN-13
 - **CBO** (Brazilian Occupation Classification) - Validation and official description lookup
 - **CEST** (Tax Substitution Code) - Validation, formatting and lookup
 - **CST-IBS/CBS and cClassTrib** - Validation and lookup of the tax reform codes
@@ -1299,6 +1323,24 @@ assert!(ie::is_valid("123456789012", "SP"));
 
 // RJ expects 8 digits, not 12
 assert!(!ie::is_valid("123456789012", "RJ"));
+```
+
+#### GTIN, ISBN and SUFRAMA
+
+```rust
+use brazilian_utils::{gtin, isbn, suframa};
+
+// GTIN: validate and parse
+assert!(gtin::is_valid("7890000000017", None));
+assert!(gtin::get_info("7890000000017").unwrap().is_brazilian);
+
+// ISBN: validate and format
+assert!(isbn::is_valid("978-85-333-0227-3"));
+assert_eq!(isbn::format("9788533302273"), "978-85-333-0227-3");
+
+// SUFRAMA registration: validate and format
+assert!(suframa::is_valid("123456789"));
+assert_eq!(suframa::format("123456789"), "12.3456.789");
 ```
 
 #### Bank, Bank Account and IBAN
