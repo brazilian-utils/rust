@@ -6,7 +6,7 @@ fn main() {
     // Example 1: Remove symbols
     println!("1. Remove Symbols:");
     let formatted_plate = "ABC-1234";
-    let clean_plate = license_plate::remove_symbols(formatted_plate);
+    let clean_plate = license_plate::parse(formatted_plate);
     println!("   Input:  {}", formatted_plate);
     println!("   Output: {}\n", clean_plate);
 
@@ -15,21 +15,13 @@ fn main() {
 
     // Old format (LLLNNNN) - adds dash
     let old_plate = "ABC1234";
-    match license_plate::format_license_plate(old_plate) {
-        Some(formatted) => {
-            println!("   Old format: {} -> {}", old_plate, formatted);
-        }
-        None => println!("   Invalid plate: {}", old_plate),
-    }
+    let formatted = license_plate::format(old_plate);
+    println!("   Old format: {} -> {}", old_plate, formatted);
 
     // Mercosul format (LLLNLNN) - uppercase only
     let mercosul_plate = "abc1d23";
-    match license_plate::format_license_plate(mercosul_plate) {
-        Some(formatted) => {
-            println!("   Mercosul format: {} -> {}", mercosul_plate, formatted);
-        }
-        None => println!("   Invalid plate: {}", mercosul_plate),
-    }
+    let formatted = license_plate::format(mercosul_plate);
+    println!("   Mercosul format: {} -> {}", mercosul_plate, formatted);
     println!();
 
     // Example 3: Validate license plates

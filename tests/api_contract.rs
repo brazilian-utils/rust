@@ -277,7 +277,7 @@ fn registry() -> BTreeMap<&'static str, Adapter> {
             none(a)?;
             ok(cnh::generate())
         }),
-        ("cnh.isValid", |a| ok(cnh::is_valid_cnh(s(a, 0)?))),
+        ("cnh.isValid", |a| ok(cnh::is_valid(s(a, 0)?))),
         ("cnh.parse", |a| ok(cnh::parse(&code(a, 0)?))),
         // cno
         ("cno.format", |a| {

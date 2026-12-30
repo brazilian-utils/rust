@@ -102,11 +102,11 @@ pub fn parse(value: &str) -> String {
 /// # Examples
 ///
 /// ```
-/// use brazilian_utils::cnh::{generate, is_valid_cnh};
+/// use brazilian_utils::cnh::{generate, is_valid};
 ///
 /// let cnh = generate();
 /// assert_eq!(cnh.len(), 11);
-/// assert!(is_valid_cnh(&cnh));
+/// assert!(is_valid(&cnh));
 /// ```
 pub fn generate() -> String {
     let mut rng = rand::thread_rng();
@@ -165,14 +165,14 @@ pub fn generate() -> String {
 /// # Examples
 ///
 /// ```
-/// use brazilian_utils::cnh::is_valid_cnh;
+/// use brazilian_utils::cnh::is_valid;
 ///
-/// assert_eq!(is_valid_cnh("12345678901"), false);
-/// assert_eq!(is_valid_cnh("A2C45678901"), false);
-/// assert_eq!(is_valid_cnh("98765432109"), true);
-/// assert_eq!(is_valid_cnh("987654321-09"), true);
+/// assert_eq!(is_valid("12345678901"), false);
+/// assert_eq!(is_valid("A2C45678901"), false);
+/// assert_eq!(is_valid("98765432109"), true);
+/// assert_eq!(is_valid("987654321-09"), true);
 /// ```
-pub fn is_valid_cnh(cnh: &str) -> bool {
+pub fn is_valid(cnh: &str) -> bool {
     let cnh_digits = mask::strip_separators(cnh);
     if cnh_digits.len() != 11 || !cnh_digits.bytes().all(|b| b.is_ascii_digit()) {
         return false;
@@ -208,6 +208,12 @@ pub fn is_valid_cnh(cnh: &str) -> bool {
 
     // Checking the 11th digit
     check_second_verificator(&digits, second_verificator, first_remainder)
+}
+
+/// The old name of [`is_valid`].
+#[deprecated(note = "use `is_valid`")]
+pub fn is_valid_cnh(cnh: &str) -> bool {
+    is_valid(cnh)
 }
 
 /// Computes the raw remainder (0-10) used to derive the 10th digit of the CNH.
@@ -265,45 +271,45 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_is_valid_cnh() {
+    fn test_is_valid() {
         // Invalid: repeated sequence
-        assert!(!is_valid_cnh("22222222222"));
-        assert!(!is_valid_cnh("00000000000"));
-        assert!(!is_valid_cnh("11111111111"));
-        assert!(!is_valid_cnh("33333333333"));
-        assert!(!is_valid_cnh("99999999999"));
+        assert!(!is_valid("22222222222"));
+        assert!(!is_valid("00000000000"));
+        assert!(!is_valid("11111111111"));
+        assert!(!is_valid("33333333333"));
+        assert!(!is_valid("99999999999"));
 
         // Invalid: contains letters
-        assert!(!is_valid_cnh("ABC70304734"));
-        assert!(!is_valid_cnh("A2C45678901"));
-        assert!(!is_valid_cnh("1234567890A"));
+        assert!(!is_valid("ABC70304734"));
+        assert!(!is_valid("A2C45678901"));
+        assert!(!is_valid("1234567890A"));
 
         // Invalid: wrong length
-        assert!(!is_valid_cnh("6619558737912"));
-        assert!(!is_valid_cnh("123456789"));
-        assert!(!is_valid_cnh("1234567890"));
-        assert!(!is_valid_cnh("123456789012"));
+        assert!(!is_valid("6619558737912"));
+        assert!(!is_valid("123456789"));
+        assert!(!is_valid("1234567890"));
+        assert!(!is_valid("123456789012"));
 
         // Valid with formatting
-        assert!(is_valid_cnh("097703047-34"));
-        assert!(is_valid_cnh("987654321-09"));
+        assert!(is_valid("097703047-34"));
+        assert!(is_valid("987654321-09"));
 
         // Valid without formatting
-        assert!(is_valid_cnh("09770304734"));
-        assert!(is_valid_cnh("98765432109"));
+        assert!(is_valid("09770304734"));
+        assert!(is_valid("98765432109"));
 
         // "98765432100" was mistakenly treated as valid before the decrement
         // fix (the first checksum's raw remainder here is 10, so the second
         // checksum must be decremented by 2 mod 11, giving 9 - not 0).
-        assert!(!is_valid_cnh("98765432100"));
+        assert!(!is_valid("98765432100"));
 
         // Additional test cases - invalid checksum
-        assert!(!is_valid_cnh("12345678901"));
+        assert!(!is_valid("12345678901"));
 
         // Edge cases
-        assert!(!is_valid_cnh(""));
-        assert!(!is_valid_cnh("           "));
-        assert!(!is_valid_cnh("---"));
+        assert!(!is_valid(""));
+        assert!(!is_valid("           "));
+        assert!(!is_valid("---"));
     }
 
     #[test]
@@ -328,20 +334,20 @@ mod tests {
     }
 
     #[test]
-    fn test_is_valid_cnh_symbols_removed() {
+    fn test_is_valid_symbols_removed() {
         // Test that various symbols are removed
-        assert!(is_valid_cnh("097-703-047-34"));
-        assert!(is_valid_cnh("097.703.047.34"));
-        assert!(is_valid_cnh("097 703 047 34"));
-        assert!(!is_valid_cnh("(097)703-047-34"));
-        assert!(!is_valid_cnh("09770304734a"));
+        assert!(is_valid("097-703-047-34"));
+        assert!(is_valid("097.703.047.34"));
+        assert!(is_valid("097 703 047 34"));
+        assert!(!is_valid("(097)703-047-34"));
+        assert!(!is_valid("09770304734a"));
     }
 
     #[test]
-    fn test_is_valid_cnh_mixed_invalid() {
+    fn test_is_valid_mixed_invalid() {
         // Mixed letters and numbers
-        assert!(!is_valid_cnh("0977O3O4734")); // O instead of 0
-        assert!(!is_valid_cnh("097703O4734"));
+        assert!(!is_valid("0977O3O4734")); // O instead of 0
+        assert!(!is_valid("097703O4734"));
     }
 
     #[test]
@@ -376,19 +382,19 @@ mod tests {
         for _ in 0..50 {
             let cnh = generate();
             assert_eq!(cnh.len(), 11);
-            assert!(is_valid_cnh(&cnh));
+            assert!(is_valid(&cnh));
         }
     }
 
     #[test]
-    fn test_is_valid_cnh_decrement_rule() {
+    fn test_is_valid_decrement_rule() {
         // Regression test for the DENATRAN decrement rule: when the raw
         // remainder of the first checksum is 10 (so the printed 10th digit
         // is 0), the second checksum must be decremented by 2. Before the
-        // fix, is_valid_cnh compared against the printed digit (always 0-9)
+        // fix, is_valid compared against the printed digit (always 0-9)
         // instead of the raw remainder, so this branch was unreachable and
         // valid CNHs like this one were rejected.
-        assert!(is_valid_cnh("10433218109"));
+        assert!(is_valid("10433218109"));
     }
 
     #[test]

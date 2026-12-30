@@ -81,6 +81,7 @@ impl Error for CEPNotFound {}
 /// assert_eq!(remove_symbols("123-45.678.9"), "123456789");
 /// assert_eq!(remove_symbols("abc.xyz"), "abcxyz");
 /// ```
+#[deprecated(note = "use `parse`")]
 pub fn remove_symbols(dirty: &str) -> String {
     dirty.chars().filter(|c| *c != '.' && *c != '-').collect()
 }
@@ -134,6 +135,7 @@ pub fn parse(value: &str) -> String {
 /// assert_eq!(format_cep("12345678"), Some("12345-678".to_string()));
 /// assert_eq!(format_cep("12345"), None);
 /// ```
+#[deprecated(note = "use `format`")]
 pub fn format_cep(cep: &str) -> Option<String> {
     if cep.len() == 8 && cep.bytes().all(|b| b.is_ascii_digit()) {
         Some(format!("{}-{}", &cep[0..5], &cep[5..8]))
@@ -281,6 +283,7 @@ pub struct GetAddressInfoByCepOptions {
 /// # Reference
 ///
 /// <https://viacep.com.br/>
+#[deprecated(note = "use `get_address_info`")]
 pub fn get_address_from_cep(
     cep: &str,
     options: Option<GetAddressInfoByCepOptions>,
@@ -384,6 +387,7 @@ pub struct GetCepInfoByAddressParams {
 /// # Reference
 ///
 /// <https://viacep.com.br/>
+#[deprecated(note = "use `get_info_by_address`")]
 pub fn get_cep_information_from_address(
     params: GetCepInfoByAddressParams,
 ) -> Result<Option<Vec<Address>>, Box<dyn Error>> {
@@ -540,6 +544,7 @@ pub fn get_state(cep: &str) -> Option<State> {
 }
 
 #[cfg(test)]
+#[allow(deprecated)] // the old names still work
 mod tests {
     use super::*;
 

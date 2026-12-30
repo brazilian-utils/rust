@@ -52,6 +52,7 @@ fn get_plate(value: &str) -> Option<(String, PlateFormat)> {
 /// assert_eq!(remove_symbols("abc123"), "abc123");
 /// assert_eq!(remove_symbols("ABCD123"), "ABCD123");
 /// ```
+#[deprecated(note = "use `parse`")]
 pub fn remove_symbols(license_plate: &str) -> String {
     license_plate.replace("-", "")
 }
@@ -85,6 +86,7 @@ pub fn remove_symbols(license_plate: &str) -> String {
 /// // Invalid
 /// assert_eq!(format_license_plate("ABC123"), None);
 /// ```
+#[deprecated(note = "use `format`")]
 pub fn format_license_plate(license_plate: &str) -> Option<String> {
     let license_plate = license_plate.to_uppercase();
     match read_format(&license_plate)? {
@@ -344,6 +346,7 @@ pub fn generate(format: Option<&str>) -> String {
 }
 
 #[cfg(test)]
+#[allow(deprecated)] // the old names still work
 mod tests {
     use super::*;
 

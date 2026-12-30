@@ -8,7 +8,7 @@ fn main() {
     let formatted_pis_numbers = vec!["123.45678.90-0", "987.65432.10-3", "170.24354.75-3"];
 
     for pis_number in formatted_pis_numbers {
-        let clean = pis::remove_symbols(pis_number);
+        let clean = pis::parse(pis_number);
         println!("   {} -> {}", pis_number, clean);
     }
     println!();
@@ -27,12 +27,12 @@ fn main() {
     println!("   Valid PIS numbers:");
     for number in valid_numbers {
         let is_valid = pis::is_valid(number);
-        let formatted = pis::format_pis(number);
+        let formatted = pis::format(number, None);
         println!(
             "      {} -> {} -> {}",
             number,
             if is_valid { "✓ Valid" } else { "✗ Invalid" },
-            formatted.unwrap_or("N/A".to_string())
+            formatted
         );
     }
 
@@ -61,10 +61,8 @@ fn main() {
     let numbers_to_format = vec!["12345678900", "98765432103", "17024354753", "82178537467"];
 
     for number in numbers_to_format {
-        match pis::format_pis(number) {
-            Some(formatted) => println!("   {} -> {}", number, formatted),
-            None => println!("   {} -> Invalid (cannot format)", number),
-        }
+        let formatted = pis::format(number, None);
+        println!("   {} -> {}", number, formatted);
     }
     println!();
 
@@ -72,7 +70,7 @@ fn main() {
     println!("4. Generate Random Valid PIS Numbers:");
     for i in 1..=10 {
         let pis_number = pis::generate();
-        let formatted = pis::format_pis(&pis_number).unwrap();
+        let formatted = pis::format(&pis_number, None);
         let is_valid = pis::is_valid(&pis_number);
         println!(
             "   {:2}. {} -> {} (Valid: {})",
@@ -111,7 +109,7 @@ fn main() {
         "   Example: Base {} -> Check digit: {} -> Full PIS: {}",
         base, check_digit, full_pis
     );
-    println!("   Formatted: {}", pis::format_pis(&full_pis).unwrap());
+    println!("   Formatted: {}", pis::format(&full_pis, None));
     println!();
 
     // Example 7: Validation and formatting workflow
@@ -127,17 +125,16 @@ fn main() {
         }
     );
 
-    if let Some(formatted) = pis::format_pis(unformatted) {
-        println!("   Step 3: Format: {}", formatted);
-        let cleaned = pis::remove_symbols(&formatted);
-        println!("   Step 4: Remove symbols: {}", cleaned);
-        println!(
-            "   Step 5: Verify roundtrip: {}",
-            if cleaned == unformatted {
-                "✓ Success"
-            } else {
-                "✗ Failed"
-            }
-        );
-    }
+    let formatted = pis::format(unformatted, None);
+    println!("   Step 3: Format: {}", formatted);
+    let cleaned = pis::parse(&formatted);
+    println!("   Step 4: Remove symbols: {}", cleaned);
+    println!(
+        "   Step 5: Verify roundtrip: {}",
+        if cleaned == unformatted {
+            "✓ Success"
+        } else {
+            "✗ Failed"
+        }
+    );
 }

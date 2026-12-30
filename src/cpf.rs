@@ -42,6 +42,7 @@ const BLACKLIST: [&str; 12] = [
 /// assert_eq!(remove_symbols("123.456.789-01"), "12345678901");
 /// assert_eq!(remove_symbols("987-654-321.01"), "98765432101");
 /// ```
+#[deprecated(note = "use `parse`")]
 pub fn remove_symbols(dirty: &str) -> String {
     dirty.chars().filter(|c| *c != '.' && *c != '-').collect()
 }
@@ -70,6 +71,7 @@ pub fn remove_symbols(dirty: &str) -> String {
 /// assert_eq!(format_cpf("55550207753"), Some("555.502.077-53".to_string()));
 /// assert_eq!(format_cpf("12345678901"), None);
 /// ```
+#[deprecated(note = "use `format`")]
 pub fn format_cpf(cpf: &str) -> Option<String> {
     if !validate(cpf) {
         return None;
@@ -439,6 +441,7 @@ pub fn get_info(cpf: &str) -> Option<CpfInfo> {
 }
 
 #[cfg(test)]
+#[allow(deprecated)] // the old names still work
 mod tests {
     use super::*;
 

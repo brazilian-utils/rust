@@ -27,6 +27,7 @@ const SIZE: usize = 14;
 /// assert_eq!(remove_symbols("12.345.678/9012-34"), "12345678901234");
 /// assert_eq!(remove_symbols("98.765.432/1098-76"), "98765432109876");
 /// ```
+#[deprecated(note = "use `parse`")]
 pub fn remove_symbols(dirty: &str) -> String {
     dirty
         .chars()
@@ -57,6 +58,7 @@ pub fn remove_symbols(dirty: &str) -> String {
 /// assert_eq!(format_cnpj("03560714000142"), Some("03.560.714/0001-42".to_string()));
 /// assert_eq!(format_cnpj("98765432100100"), None);
 /// ```
+#[deprecated(note = "use `format`")]
 pub fn format_cnpj(cnpj: &str) -> Option<String> {
     if !validate(cnpj) {
         return None;
@@ -553,6 +555,7 @@ pub fn get_info(cnpj: &str, version: Option<u8>) -> Option<CnpjInfo> {
 }
 
 #[cfg(test)]
+#[allow(deprecated)] // the old names still work
 mod tests {
     use super::*;
 

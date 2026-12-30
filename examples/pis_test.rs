@@ -38,7 +38,7 @@ fn main() {
     println!("\nGenerating new valid PIS numbers:");
     for _ in 0..5 {
         let pis_num = pis::generate();
-        let formatted = pis::format_pis(&pis_num);
+        let formatted = pis::format(&pis_num, None);
         println!("Generated: {} -> Formatted: {:?}", pis_num, formatted);
     }
 }

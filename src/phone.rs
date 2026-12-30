@@ -59,6 +59,7 @@ const VALID_DDDS: &[&str] = &[
 /// assert_eq!(remove_symbols("+55 11 9 9402-9275"), "5511994029275");
 /// assert_eq!(remove_symbols("16 3501-4415"), "1635014415");
 /// ```
+#[deprecated(note = "use `parse`")]
 pub fn remove_symbols(phone_number: &str) -> String {
     phone_number
         .replace("(", "")
@@ -247,9 +248,9 @@ pub fn is_valid_service(phone_number: &str) -> bool {
 /// // The default mask ignores any DDD and keeps only the first 9 digits.
 /// assert_eq!(format_phone("1130000000"), "11300-0000");
 /// ```
+#[deprecated(note = "use `format`")]
 pub fn format_phone(phone: &str) -> String {
-    let cleaned = remove_symbols(phone);
-    let truncated: String = cleaned
+    let truncated: String = phone
         .chars()
         .filter(|c| c.is_ascii_digit())
         .take(9)
@@ -592,6 +593,7 @@ pub fn remove_international_dialing_code(phone_number: &str) -> String {
 }
 
 #[cfg(test)]
+#[allow(deprecated)] // the old names still work
 mod tests {
     use super::*;
 

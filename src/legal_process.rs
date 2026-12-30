@@ -25,6 +25,7 @@ use rand::Rng;
 /// assert_eq!(remove_symbols("123.45-678.901.234-56.7890"), "12345678901234567890");
 /// assert_eq!(remove_symbols("9876543-21.0987.6.54.3210"), "98765432109876543210");
 /// ```
+#[deprecated(note = "use `parse`")]
 pub fn remove_symbols(legal_process: &str) -> String {
     legal_process.replace(['.', '-'], "")
 }
@@ -84,6 +85,7 @@ pub fn parse(value: &str) -> String {
 /// );
 /// assert_eq!(format_legal_process("123"), None);
 /// ```
+#[deprecated(note = "use `format`")]
 pub fn format_legal_process(legal_process_id: &str) -> Option<String> {
     if legal_process_id.len() == 20 && legal_process_id.chars().all(|c| c.is_ascii_digit()) {
         let nnnnnnn = &legal_process_id[0..7];
@@ -346,6 +348,7 @@ pub fn get_info(legal_process_id: &str) -> Option<LegalProcessInfo> {
 }
 
 #[cfg(test)]
+#[allow(deprecated)] // the old names still work
 mod tests {
     use super::*;
 

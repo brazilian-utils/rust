@@ -8,7 +8,7 @@ fn main() {
     let formatted_phones = vec!["(11)99402-9275", "+55 11 9 9402-9275", "16 3501-4415"];
 
     for phone_number in formatted_phones {
-        let clean = phone::remove_symbols(phone_number);
+        let clean = phone::parse(phone_number);
         println!("   {} -> {}", phone_number, clean);
     }
     println!();
@@ -90,7 +90,7 @@ fn main() {
     ];
 
     for (number, type_name) in numbers_to_format {
-        let formatted = phone::format_phone(number);
+        let formatted = phone::format(number, None);
         println!("   {} ({}) -> {}", number, type_name, formatted);
     }
     println!();
@@ -116,21 +116,21 @@ fn main() {
     println!("   Mobile numbers:");
     for _ in 0..3 {
         let mobile = phone::generate(Some("mobile"));
-        let formatted = phone::format_phone(&mobile);
+        let formatted = phone::format(&mobile, None);
         println!("      {}", formatted);
     }
 
     println!("\n   Landline numbers:");
     for _ in 0..3 {
         let landline = phone::generate(Some("landline"));
-        let formatted = phone::format_phone(&landline);
+        let formatted = phone::format(&landline, None);
         println!("      {}", formatted);
     }
 
     println!("\n   Random type:");
     for _ in 0..3 {
         let phone_number = phone::generate(None);
-        let formatted = phone::format_phone(&phone_number);
+        let formatted = phone::format(&phone_number, None);
         let phone_type = if phone_number.len() == 11 {
             "mobile"
         } else {

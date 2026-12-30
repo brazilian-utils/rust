@@ -1,6 +1,4 @@
-use brazilian_utils::voter_id::{
-    calculate_vd1, calculate_vd2, format_voter_id, generate, is_valid,
-};
+use brazilian_utils::voter_id::{calculate_vd1, calculate_vd2, format, generate, is_valid};
 
 fn main() {
     println!("=== Brazilian Voter ID (Título de Eleitor) Utilities Demo ===\n");
@@ -32,9 +30,8 @@ fn main() {
     println!("\n2. Format Voter IDs:");
     let voter_ids_to_format = vec!["690847092828", "163204010922"];
     for voter_id in &voter_ids_to_format {
-        if let Some(formatted) = format_voter_id(voter_id) {
-            println!("   {} -> {}", voter_id, formatted);
-        }
+        let formatted = format(voter_id, None);
+        println!("   {} -> {}", voter_id, formatted);
     }
 
     // 3. Generate Random Valid Voter IDs
@@ -43,7 +40,7 @@ fn main() {
     println!("   For São Paulo (SP):");
     for i in 1..=5 {
         let voter_id = generate(Some("SP")).unwrap();
-        let formatted = format_voter_id(&voter_id).unwrap();
+        let formatted = format(&voter_id, None);
         let valid = if is_valid(&voter_id) { "✓" } else { "✗" };
         println!(
             "      {:2}. {} -> {} (Valid: {})",
@@ -54,7 +51,7 @@ fn main() {
     println!("\n   For Rio de Janeiro (RJ):");
     for i in 1..=5 {
         let voter_id = generate(Some("RJ")).unwrap();
-        let formatted = format_voter_id(&voter_id).unwrap();
+        let formatted = format(&voter_id, None);
         let valid = if is_valid(&voter_id) { "✓" } else { "✗" };
         println!(
             "      {:2}. {} -> {} (Valid: {})",
@@ -65,7 +62,7 @@ fn main() {
     println!("\n   For Foreigners (ZZ - default):");
     for i in 1..=3 {
         let voter_id = generate(None).unwrap();
-        let formatted = format_voter_id(&voter_id).unwrap();
+        let formatted = format(&voter_id, None);
         let valid = if is_valid(&voter_id) { "✓" } else { "✗" };
         println!(
             "      {:2}. {} -> {} (Valid: {})",
@@ -135,9 +132,8 @@ fn main() {
             "✗ Invalid"
         }
     );
-    if let Some(formatted) = format_voter_id(test_voter_id) {
-        println!("   Step 3: Format: {}", formatted);
-    }
+    let formatted = format(test_voter_id, None);
+    println!("   Step 3: Format: {}", formatted);
     println!("   Step 4: Components:");
     println!("           - Sequential: {}", &test_voter_id[0..8]);
     println!("           - UF: {}", &test_voter_id[8..10]);

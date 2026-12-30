@@ -94,6 +94,7 @@ pub fn generate() -> String {
 ///
 /// assert_eq!(remove_symbols("AB-123.456"), "AB123456");
 /// ```
+#[deprecated(note = "use `parse`")]
 pub fn remove_symbols(value: &str) -> String {
     value
         .chars()
