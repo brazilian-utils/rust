@@ -107,7 +107,7 @@ pub fn is_valid(params: &IsValidBankAccountParams) -> bool {
         return false;
     }
 
-    match params.digit.len() {
+    match params.digit.chars().count() {
         1 => {
             let d = match params.digit.chars().next().and_then(|c| c.to_digit(10)) {
                 Some(d) => d,
@@ -179,5 +179,18 @@ mod tests {
         let mut bad_digit = base.clone();
         bad_digit.digit = "".to_string();
         assert!(!is_valid(&bad_digit));
+    }
+
+    #[test]
+    fn test_digit_outside_ascii() {
+        for digit in ["á", "٣", "ç1", "1é", "😀"] {
+            let params = IsValidBankAccountParams {
+                bank_code: "001".to_string(),
+                agency: "5725".to_string(),
+                account: "01055025".to_string(),
+                digit: digit.to_string(),
+            };
+            assert!(!is_valid(&params), "{digit:?}");
+        }
     }
 }
