@@ -116,6 +116,45 @@ pub fn get(value: &str) -> Option<Cfop> {
     })
 }
 
+fn apply_grouped_mask(digits: &str, group_sizes: &[usize], separators: &[&str]) -> String {
+    let mut result = String::new();
+    let mut pos = 0;
+
+    for (i, &size) in group_sizes.iter().enumerate() {
+        if pos >= digits.len() {
+            break;
+        }
+        let end = (pos + size).min(digits.len());
+        result.push_str(&digits[pos..end]);
+        pos = end;
+
+        if pos >= digits.len() {
+            break;
+        }
+        if i < separators.len() {
+            result.push_str(separators[i]);
+        }
+    }
+
+    result
+}
+
+/// Formats a CFOP code with the mask `N.NNN`, as far as the digits go; only
+/// the structure changes (use [`is_valid`] to check the code).
+///
+/// # Examples
+///
+/// ```
+/// use brazilian_utils::cfop::format;
+///
+/// assert_eq!(format("5102"), "5.102");
+/// assert_eq!(format("5"), "5");
+/// assert_eq!(format(""), "");
+/// ```
+pub fn format(value: &str) -> String {
+    apply_grouped_mask(&parse(value), &[1, 3], &["."])
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -153,5 +192,21 @@ mod tests {
         assert_eq!(parse("5?ABC.102abc"), "5102");
         assert_eq!(parse(""), "");
         assert_eq!(parse("5102999"), "5102");
+    }
+
+    #[test]
+    fn test_format_contract_cases() {
+        let cases: Vec<(&str, _)> = vec![
+            ("5102", "5.102"),
+            ("5.102", "5.102"),
+            ("51", "5.1"),
+            ("5", "5"),
+            ("", ""),
+            ("abc5102", "5.102"),
+            ("5102999", "5.102"),
+        ];
+        for (value, expected) in cases {
+            assert_eq!(format(value), expected, "{value:?}");
+        }
     }
 }

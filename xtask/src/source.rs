@@ -16,25 +16,36 @@ pub enum Source {
 impl Source {
     /// Reads `url`, or `file` when the source is a folder.
     pub fn read(&self, file: &str, url: &str) -> Result<Vec<u8>> {
+        self.read_with_cookie(file, url, "")
+    }
+
+    /// The same as `read`, for a portal that only answers a request that has `cookie`.
+    pub fn read_with_cookie(&self, file: &str, url: &str, cookie: &str) -> Result<Vec<u8>> {
         match self {
             Source::Folder(folder) => {
                 let path = folder.join(file);
                 std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()).into())
             }
-            Source::Official => download(url),
+            Source::Official => download(url, cookie),
         }
     }
 }
 
 /// Downloads `url`, retrying the failures the government portals have while they are busy.
-fn download(url: &str) -> Result<Vec<u8>> {
+fn download(url: &str, cookie: &str) -> Result<Vec<u8>> {
     let client = reqwest::blocking::Client::builder()
         .timeout(Duration::from_secs(60))
         .build()?;
     let mut attempt = 1;
 
     loop {
-        let error = match client.get(url).send() {
+        let mut request = client.get(url);
+
+        if !cookie.is_empty() {
+            request = request.header("Cookie", cookie);
+        }
+
+        let error = match request.send() {
             Ok(response) if response.status().is_success() => match response.bytes() {
                 Ok(bytes) => return Ok(bytes.to_vec()),
                 Err(error) => error.to_string(),

@@ -174,7 +174,11 @@ The files below are generated from their official source by `xtask/`, a separate
 
 | Table | File in `src/data` | Source | File `--from` reads |
 |---|---|---|---|
+| `cest` | `cest.json` | CONFAZ, Convênio ICMS 142/18 | `CV142_18.html` |
+| `ibs_cbs` | `cstIbsCbs.json`, `classTrib.json` | Portal Nacional da NF-e | `diversos.html`, `informes_tecnicos.html`, `classificacao_tributaria.xlsx` |
 | `municipality_area_codes` | `municipalityAreaCodes.json` | Anatel, PGCN | `pgcn.zip` |
+| `nbs` | `nbs.json` | MDIC, NBS 2.0 | `NBSa_2-0.csv` |
+| `service_items` | `serviceItems.json` | Sistema Nacional NFS-e, ANEXO B | `documentacao-atual.html`, `anexo_b.xlsx` |
 
 ```bash
 # Every table
@@ -448,7 +452,11 @@ Os arquivos abaixo são gerados a partir da fonte oficial por `xtask/`, uma crat
 
 | Tabela | Arquivo em `src/data` | Fonte | Arquivo que `--from` lê |
 |---|---|---|---|
+| `cest` | `cest.json` | CONFAZ, Convênio ICMS 142/18 | `CV142_18.html` |
+| `ibs_cbs` | `cstIbsCbs.json`, `classTrib.json` | Portal Nacional da NF-e | `diversos.html`, `informes_tecnicos.html`, `classificacao_tributaria.xlsx` |
 | `municipality_area_codes` | `municipalityAreaCodes.json` | Anatel, PGCN | `pgcn.zip` |
+| `nbs` | `nbs.json` | MDIC, NBS 2.0 | `NBSa_2-0.csv` |
+| `service_items` | `serviceItems.json` | Sistema Nacional NFS-e, ANEXO B | `documentacao-atual.html`, `anexo_b.xlsx` |
 
 ```bash
 # Todas as tabelas

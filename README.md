@@ -56,6 +56,10 @@ Esta biblioteca fornece utilitários abrangentes para manipular documentos, iden
 - **Chave de Acesso da NF-e** - Validação e leitura da chave de 44 dígitos (NF-e, NFC-e, CT-e, MDF-e e outros DF-e)
 - **Inscrição Estadual (IE)** - Validação estrutural por estado
 - **CBO** (Classificação Brasileira de Ocupações) - Validação e consulta de descrição oficial
+- **CEST** (Código Especificador da Substituição Tributária) - Validação, formatação e consulta
+- **CST-IBS/CBS e cClassTrib** - Validação e consulta dos códigos da reforma tributária
+- **NBS** (Nomenclatura Brasileira de Serviços) - Validação, formatação e consulta
+- **Lista de Serviços** (LC 116/2003) - Validação e consulta de subitens
 
 #### 💳 Bancário e Pagamentos
 
@@ -479,6 +483,28 @@ let ocupacao = cbo::get("212405").unwrap();
 assert_eq!(ocupacao.description, "Analista de desenvolvimento de sistemas");
 ```
 
+#### CEST, IBS/CBS, NBS e Lista de Serviços
+
+```rust
+use brazilian_utils::{cbo, cest, cfop, class_trib, cst_ibs_cbs, nbs, service_item};
+
+// CEST: validar e consultar o segmento
+assert!(cest::is_valid("01.001.00"));
+assert_eq!(cest::get("0100100").unwrap().segment, "Autopeças");
+
+// CST-IBS/CBS e cClassTrib, com conferência do par
+assert!(cst_ibs_cbs::is_valid("200"));
+assert!(class_trib::is_valid("200001", Some("200")));
+
+// NBS e subitens da LC 116/2003
+assert!(nbs::is_valid("1.0101.11.00"));
+assert_eq!(service_item::get("0101").unwrap().code, "1.01");
+
+// Formatar CBO e CFOP
+assert_eq!(cbo::format("212405"), "2124-05");
+assert_eq!(cfop::format("5102"), "5.102");
+```
+
 #### Chave de Acesso da NF-e
 
 ```rust
@@ -716,6 +742,10 @@ This library provides comprehensive utilities for handling Brazilian documents, 
 - **NF-e Access Key** - Validation and parsing of the 44-digit key (NF-e, NFC-e, CT-e, MDF-e and other DF-e)
 - **State Tax Registration (IE)** - Structural validation per state
 - **CBO** (Brazilian Occupation Classification) - Validation and official description lookup
+- **CEST** (Tax Substitution Code) - Validation, formatting and lookup
+- **CST-IBS/CBS and cClassTrib** - Validation and lookup of the tax reform codes
+- **NBS** (Brazilian Services Nomenclature) - Validation, formatting and lookup
+- **Service List** (LC 116/2003) - Validation and lookup of subitems
 
 #### 💳 Banking & Payments
 
@@ -1137,6 +1167,28 @@ assert!(cbo::is_valid("212405"));
 // Look up the official description
 let occupation = cbo::get("212405").unwrap();
 assert_eq!(occupation.description, "Analista de desenvolvimento de sistemas");
+```
+
+#### CEST, IBS/CBS, NBS and Service List
+
+```rust
+use brazilian_utils::{cbo, cest, cfop, class_trib, cst_ibs_cbs, nbs, service_item};
+
+// CEST: validate and look up the segment
+assert!(cest::is_valid("01.001.00"));
+assert_eq!(cest::get("0100100").unwrap().segment, "Autopeças");
+
+// CST-IBS/CBS and cClassTrib, checking the pair
+assert!(cst_ibs_cbs::is_valid("200"));
+assert!(class_trib::is_valid("200001", Some("200")));
+
+// NBS and the subitems of LC 116/2003
+assert!(nbs::is_valid("1.0101.11.00"));
+assert_eq!(service_item::get("0101").unwrap().code, "1.01");
+
+// Format CBO and CFOP
+assert_eq!(cbo::format("212405"), "2124-05");
+assert_eq!(cfop::format("5102"), "5.102");
 ```
 
 #### NF-e Access Key

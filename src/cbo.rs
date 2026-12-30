@@ -134,6 +134,45 @@ pub fn get(value: &str) -> Option<Cbo> {
     })
 }
 
+fn apply_grouped_mask(digits: &str, group_sizes: &[usize], separators: &[&str]) -> String {
+    let mut result = String::new();
+    let mut pos = 0;
+
+    for (i, &size) in group_sizes.iter().enumerate() {
+        if pos >= digits.len() {
+            break;
+        }
+        let end = (pos + size).min(digits.len());
+        result.push_str(&digits[pos..end]);
+        pos = end;
+
+        if pos >= digits.len() {
+            break;
+        }
+        if i < separators.len() {
+            result.push_str(separators[i]);
+        }
+    }
+
+    result
+}
+
+/// Formats a CBO code with the mask `NNNN-NN`, as far as the digits go; only
+/// the structure changes (use [`is_valid`] to check the code).
+///
+/// # Examples
+///
+/// ```
+/// use brazilian_utils::cbo::format;
+///
+/// assert_eq!(format("212405"), "2124-05");
+/// assert_eq!(format("2124"), "2124");
+/// assert_eq!(format(""), "");
+/// ```
+pub fn format(value: &str) -> String {
+    apply_grouped_mask(&parse(value), &[4, 2], &["-"])
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -175,5 +214,26 @@ mod tests {
         assert_eq!(parse("21?ABC24-05abc"), "212405");
         assert_eq!(parse(""), "");
         assert_eq!(parse("212405999"), "212405");
+    }
+
+    #[test]
+    fn test_format_contract_cases() {
+        let cases: Vec<(&str, _)> = vec![
+            ("212405", "2124-05"),
+            ("2124-05", "2124-05"),
+            ("999999", "9999-99"),
+            ("", ""),
+            ("2", "2"),
+            ("2124", "2124"),
+            ("21240", "2124-0"),
+            ("21", "21"),
+            ("10205", "1020-5"),
+            ("2124059999", "2124-05"),
+            ("abc212405", "2124-05"),
+            ("21.24/05", "2124-05"),
+        ];
+        for (value, expected) in cases {
+            assert_eq!(format(value), expected, "{value:?}");
+        }
     }
 }
