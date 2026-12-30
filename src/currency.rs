@@ -467,6 +467,7 @@ fn round_decimal(value: f64, precision: usize) -> (String, String) {
 ///
 /// - The last `.` or `,` followed by 1 to 2 digits is read as the decimal
 ///   separator; every other `.` or `,` is a thousands separator.
+/// - Punctuation after the last digit is ignored.
 /// - A value with no separator at all is read as cents (divided by 100).
 /// - A leading `-` is preserved; an empty (or blank) string parses as `0.0`.
 ///
@@ -506,13 +507,16 @@ pub fn parse(value: &str) -> f64 {
         return 0.0;
     }
 
-    let last_sep_idx = cleaned.rfind(['.', ',']);
+    // Punctuation after the last digit ("R$ 10,00.") ends the text, it is not
+    // the decimal separator.
+    let number = cleaned.trim_end_matches(['.', ',']);
+    let last_sep_idx = number.rfind(['.', ',']);
 
     let (int_part, frac_part): (String, String) = match last_sep_idx {
         Some(idx) => {
-            let after = &cleaned[idx + 1..];
-            if !after.is_empty() && after.len() <= 2 && after.chars().all(|c| c.is_ascii_digit()) {
-                let before = &cleaned[..idx];
+            let after = &number[idx + 1..];
+            if after.len() <= 2 && after.chars().all(|c| c.is_ascii_digit()) {
+                let before = &number[..idx];
                 let int_digits: String = before.chars().filter(|c| c.is_ascii_digit()).collect();
                 (int_digits, after.to_string())
             } else {
@@ -520,6 +524,7 @@ pub fn parse(value: &str) -> f64 {
                 (digits, String::new())
             }
         }
+        None if number.len() < cleaned.len() => (number.to_string(), String::new()),
         None => {
             // No separator at all: the whole value is read as cents.
             let digits: String = cleaned.chars().filter(|c| c.is_ascii_digit()).collect();
@@ -589,14 +594,18 @@ fn parse_decimal(value: &str, minor_units: usize, max_fraction_digits: usize) ->
         .any(|c| c == '-');
     let digits = |text: &str| -> String { text.chars().filter(|c| c.is_ascii_digit()).collect() };
 
-    let number = match value.rfind([',', '.']) {
-        None => digits(value).parse().unwrap_or(0.0) / 10f64.powi(minor_units as i32),
+    // What comes after the last digit ("R$ 10,00 (dez reais).") has no decimals.
+    let written = value.trim_end_matches(|c: char| !c.is_ascii_digit());
+
+    let number = match written.rfind([',', '.']) {
+        None if value.contains([',', '.']) => digits(written).parse().unwrap_or(0.0),
+        None => digits(written).parse().unwrap_or(0.0) / 10f64.powi(minor_units as i32),
         Some(separator) => {
-            let fraction = digits(&value[separator + 1..]);
+            let fraction = digits(&written[separator + 1..]);
             let numeric = if fraction.len() <= max_fraction_digits {
-                format!("{}.{}", digits(&value[..separator]), fraction)
+                format!("{}.{}", digits(&written[..separator]), fraction)
             } else {
-                digits(value)
+                digits(written)
             };
             numeric.parse().unwrap_or(0.0)
         }
@@ -994,6 +1003,33 @@ mod tests {
             convert_real_to_text(1.999),
             "um real e noventa e nove centavos"
         );
+    }
+
+    #[test]
+    fn test_parse_punctuation_at_the_end() {
+        for (value, expected) in [
+            ("R$ 1.234,56.", 1234.56),
+            ("R$ 10,00 (dez reais).", 10.0),
+            ("R$ 10,00...", 10.0),
+            ("-1.234,56.", -1234.56),
+            ("1.234,", 1234.0),
+            ("1234.", 1234.0),
+            ("12.", 12.0),
+            ("1.234.", 1234.0),
+            ("1234 reais", 12.34),
+            ("R$ .", 0.0),
+            (",50", 0.5),
+        ] {
+            assert_eq!(parse(value), expected, "{value:?}");
+            assert_eq!(parse_with_options(value, None), expected, "{value:?}");
+        }
+        let precision = |precision| {
+            Some(ParseCurrencyOptions {
+                precision: Some(precision),
+            })
+        };
+        assert_eq!(parse_with_options("1.234,567.", precision(3)), 1234.567);
+        assert_eq!(parse_with_options("1234.", precision(3)), 1234.0);
     }
 
     #[test]
