@@ -54,6 +54,7 @@ Esta biblioteca fornece utilitários abrangentes para manipular documentos, iden
 - **CST** (Código de Situação Tributária) - Validação de ICMS, IPI, PIS e COFINS
 - **NCM** (Nomenclatura Comum do Mercosul) - Validação e formatação de códigos aduaneiros
 - **Chave de Acesso da NF-e** - Validação e leitura da chave de 44 dígitos (NF-e, NFC-e, CT-e, MDF-e e outros DF-e)
+- **Chave de Acesso da NFS-e** - Validação e leitura da chave de 50 caracteres do Sistema Nacional NFS-e
 - **Inscrição Estadual (IE)** - Validação estrutural por estado
 - **CBO** (Classificação Brasileira de Ocupações) - Validação e consulta de descrição oficial
 - **CEST** (Código Especificador da Substituição Tributária) - Validação, formatação e consulta
@@ -113,6 +114,9 @@ assert_eq!(formatado, Some("111.444.777-35".to_string()));
 // Gerar CPF válido aleatório
 let numero_cpf = cpf::generate();
 assert!(cpf::is_valid(&numero_cpf));
+
+// Ler a região fiscal
+assert_eq!(cpf::get_info("111.444.777-35").unwrap().states, vec!["ES", "RJ"]);
 ```
 
 #### Validação e Formatação de CNPJ
@@ -162,6 +166,7 @@ if let Ok(Some(endereco)) = cep::get_address_from_cep("01310200", None) {
 
 ```rust
 use brazilian_utils::boleto;
+use chrono::NaiveDate;
 
 // Validar linha digitável de boleto
 assert!(boleto::is_valid("00190000090114971860168524522114675860000102656"));
@@ -171,6 +176,13 @@ assert!(boleto::is_valid("0019000009 01149.718601 68524.522114 6 75860000102656"
 
 // Validar linha inválida
 assert!(!boleto::is_valid("00190000020114971860168524522114675860000102656"));
+
+// Ler valor, banco e vencimento (também do código de barras e de arrecadação)
+let data = NaiveDate::from_ymd_opt(2018, 7, 1);
+let info = boleto::get_info("00190000090114971860168524522114675860000102656", data).unwrap();
+assert_eq!(info.amount, 102656); // em centavos
+assert_eq!(info.bank_code, "001");
+assert_eq!(info.expiration_date, NaiveDate::from_ymd_opt(2018, 7, 15));
 ```
 
 #### Placa de Veículo (Antiga e Mercosul)
@@ -519,6 +531,20 @@ assert_eq!(info.state_code, "SP");
 assert_eq!(info.year, 2017);
 ```
 
+#### Chave de Acesso da NFS-e
+
+```rust
+use brazilian_utils::nfse_key;
+
+// Validar chave de acesso (50 caracteres)
+assert!(nfse_key::is_valid("35503082258716523000119000000000001226011357924683"));
+
+// Extrair campos
+let info = nfse_key::get_info("35503082258716523000119000000000001226011357924683").unwrap();
+assert_eq!(info.state_code, "SP");
+assert_eq!(info.tax_id, "58716523000119");
+```
+
 #### Inscrição Estadual (IE)
 
 ```rust
@@ -617,21 +643,21 @@ assert!(date_utils::get_holidays(2024).iter().any(|h| h.name == "Natal"));
 
 | Módulo | Funções | Descrição |
 |--------|---------|-----------|  
-| `boleto` | `is_valid`, `validate` | Validação de linha digitável de boleto |
+| `boleto` | `is_valid`, `validate`, `get_info` | Validação de linha digitável de boleto |
 | `cep` | `is_valid`, `format_cep`, `remove_symbols`, `generate`, `get_address_from_cep`, `get_cep_information_from_address` | Validação de CEP e busca de endereço |
 | `cnh` | `is_valid_cnh` | Validação de CNH |
-| `cnpj` | `is_valid`, `validate`, `format_cnpj`, `remove_symbols`, `generate`, `hashdigit`, `compute_checksum` | Validação de registro empresarial |
-| `cpf` | `is_valid`, `validate`, `format_cpf`, `remove_symbols`, `generate`, `hashdigit`, `compute_checksum` | Validação de CPF |
+| `cnpj` | `is_valid`, `validate`, `format_cnpj`, `remove_symbols`, `generate`, `hashdigit`, `compute_checksum`, `get_info` | Validação de registro empresarial |
+| `cpf` | `is_valid`, `validate`, `format_cpf`, `remove_symbols`, `generate`, `hashdigit`, `compute_checksum`, `get_info` | Validação de CPF |
 | `currency` | `format_currency`, `convert_real_to_text`, `number_to_words` | Formatação e conversão de moeda |
 | `date_utils` | `is_holiday`, `convert_date_to_text` | Utilitários de data e verificação de feriados |
 | `email` | `is_valid` | Validação de email RFC 5322 |
 | `legal_nature` | `is_valid`, `get_description`, `list_all` | Códigos de natureza jurídica (92 códigos, Natureza Jurídica 2021) |
-| `legal_process` | `is_valid`, `format_legal_process`, `remove_symbols`, `generate` | Validação de número de processo |
+| `legal_process` | `is_valid`, `format_legal_process`, `remove_symbols`, `generate`, `get_info` | Validação de número de processo |
 | `license_plate` | `is_valid`, `format_license_plate`, `remove_symbols`, `convert_to_mercosul`, `get_format`, `generate` | Placa de veículo (antiga/Mercosul) |
 | `phone` | `is_valid`, `format_phone`, `remove_symbols`, `generate`, `remove_international_dialing_code` | Validação de telefone |
 | `pis` | `is_valid`, `format_pis`, `remove_symbols`, `generate`, `checksum` | Número de integração social |
 | `renavam` | `is_valid`, `generate`, `calculate_checksum` | Número de registro de veículo |
-| `voter_id` | `is_valid`, `format_voter_id`, `generate`, `calculate_vd1`, `calculate_vd2` | Validação de título de eleitor |
+| `voter_id` | `is_valid`, `format_voter_id`, `generate`, `calculate_vd1`, `calculate_vd2`, `get_info` | Validação de título de eleitor |
 
 ### Executando Testes
 
@@ -740,6 +766,7 @@ This library provides comprehensive utilities for handling Brazilian documents, 
 - **CST** (Tax Situation Code) - Validation of ICMS, IPI, PIS and COFINS codes
 - **NCM** (Mercosul Common Nomenclature) - Validation and formatting of customs codes
 - **NF-e Access Key** - Validation and parsing of the 44-digit key (NF-e, NFC-e, CT-e, MDF-e and other DF-e)
+- **NFS-e Access Key** - Validation and parsing of the 50-character key of the Sistema Nacional NFS-e
 - **State Tax Registration (IE)** - Structural validation per state
 - **CBO** (Brazilian Occupation Classification) - Validation and official description lookup
 - **CEST** (Tax Substitution Code) - Validation, formatting and lookup
@@ -799,6 +826,9 @@ assert_eq!(formatted, Some("111.444.777-35".to_string()));
 // Generate random valid CPF
 let cpf_number = cpf::generate();
 assert!(cpf::is_valid(&cpf_number));
+
+// Read the fiscal region
+assert_eq!(cpf::get_info("111.444.777-35").unwrap().states, vec!["ES", "RJ"]);
 ```
 
 #### CNPJ Validation and Formatting
@@ -848,6 +878,7 @@ if let Ok(Some(address)) = cep::get_address_from_cep("01310200", None) {
 
 ```rust
 use brazilian_utils::boleto;
+use chrono::NaiveDate;
 
 // Validate boleto digitable line
 assert!(boleto::is_valid("00190000090114971860168524522114675860000102656"));
@@ -857,6 +888,13 @@ assert!(boleto::is_valid("0019000009 01149.718601 68524.522114 6 75860000102656"
 
 // Validate invalid line
 assert!(!boleto::is_valid("00190000020114971860168524522114675860000102656"));
+
+// Read the amount, the bank and the due date (also from a barcode and an arrecadação slip)
+let date = NaiveDate::from_ymd_opt(2018, 7, 1);
+let info = boleto::get_info("00190000090114971860168524522114675860000102656", date).unwrap();
+assert_eq!(info.amount, 102656); // in cents
+assert_eq!(info.bank_code, "001");
+assert_eq!(info.expiration_date, NaiveDate::from_ymd_opt(2018, 7, 15));
 ```
 
 #### License Plate (Old and Mercosul)
@@ -1205,6 +1243,20 @@ assert_eq!(info.state_code, "SP");
 assert_eq!(info.year, 2017);
 ```
 
+#### NFS-e Access Key
+
+```rust
+use brazilian_utils::nfse_key;
+
+// Validate the 50-character access key
+assert!(nfse_key::is_valid("35503082258716523000119000000000001226011357924683"));
+
+// Parse its fields
+let info = nfse_key::get_info("35503082258716523000119000000000001226011357924683").unwrap();
+assert_eq!(info.state_code, "SP");
+assert_eq!(info.tax_id, "58716523000119");
+```
+
 #### State Tax Registration (IE)
 
 ```rust
@@ -1303,21 +1355,21 @@ assert!(date_utils::get_holidays(2024).iter().any(|h| h.name == "Natal"));
 
 | Module | Functions | Description |
 |--------|-----------|-------------|
-| `boleto` | `is_valid`, `validate` | Bank slip digitable line validation |
+| `boleto` | `is_valid`, `validate`, `get_info` | Bank slip digitable line validation |
 | `cep` | `is_valid`, `format_cep`, `remove_symbols`, `generate`, `get_address_from_cep`, `get_cep_information_from_address` | Postal code validation and address lookup |
 | `cnh` | `is_valid_cnh` | Driver's license validation |
-| `cnpj` | `is_valid`, `validate`, `format_cnpj`, `remove_symbols`, `generate`, `hashdigit`, `compute_checksum` | Company registration validation |
-| `cpf` | `is_valid`, `validate`, `format_cpf`, `remove_symbols`, `generate`, `hashdigit`, `compute_checksum` | Individual taxpayer validation |
+| `cnpj` | `is_valid`, `validate`, `format_cnpj`, `remove_symbols`, `generate`, `hashdigit`, `compute_checksum`, `get_info` | Company registration validation |
+| `cpf` | `is_valid`, `validate`, `format_cpf`, `remove_symbols`, `generate`, `hashdigit`, `compute_checksum`, `get_info` | Individual taxpayer validation |
 | `currency` | `format_currency`, `convert_real_to_text`, `number_to_words` | Currency formatting and text conversion |
 | `date_utils` | `is_holiday`, `convert_date_to_text` | Date utilities and holiday checking |
 | `email` | `is_valid` | RFC 5322 email validation |
 | `legal_nature` | `is_valid`, `get_description`, `list_all` | Legal entity nature codes (92 codes, Natureza Jurídica 2021) |
-| `legal_process` | `is_valid`, `format_legal_process`, `remove_symbols`, `generate` | Legal process number validation |
+| `legal_process` | `is_valid`, `format_legal_process`, `remove_symbols`, `generate`, `get_info` | Legal process number validation |
 | `license_plate` | `is_valid`, `format_license_plate`, `remove_symbols`, `convert_to_mercosul`, `get_format`, `generate` | Vehicle license plate (old/Mercosul) |
 | `phone` | `is_valid`, `format_phone`, `remove_symbols`, `generate`, `remove_international_dialing_code` | Phone number validation |
 | `pis` | `is_valid`, `format_pis`, `remove_symbols`, `generate`, `checksum` | Social integration number |
 | `renavam` | `is_valid`, `generate`, `calculate_checksum` | Vehicle registration number |
-| `voter_id` | `is_valid`, `format_voter_id`, `generate`, `calculate_vd1`, `calculate_vd2` | Electoral registration validation |
+| `voter_id` | `is_valid`, `format_voter_id`, `generate`, `calculate_vd1`, `calculate_vd2`, `get_info` | Electoral registration validation |
 
 ### Running Tests
 

@@ -32,6 +32,7 @@ pub mod municipality;
 pub mod nbs;
 pub mod ncm;
 pub mod nfe_key;
+pub mod nfse_key;
 pub mod number;
 pub mod passport;
 pub mod phone;
