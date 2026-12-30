@@ -103,7 +103,7 @@ fn book_type_name(code: u32) -> Option<&'static str> {
     match code {
         1 => Some("birth"),
         2 => Some("marriage"),
-        3 => Some("religiousMarriage"),
+        3 => Some("religious-marriage"),
         4 => Some("death"),
         5 => Some("stillbirth"),
         6 => Some("banns"),
@@ -354,6 +354,20 @@ mod tests {
         assert!(!is_valid_with_options(birth, accept(&["death"])));
         assert!(!is_valid_with_options(birth, accept(&[])));
         assert!(!is_valid_with_options("123", accept(&["birth"])));
+    }
+
+    #[test]
+    fn test_religious_marriage() {
+        let value = "10453901552013300012021000012310";
+        assert_eq!(get_info(value).unwrap().book_type, "religious-marriage");
+
+        let accept = |book_type: &str| {
+            Some(IsValidCertidaoOptions {
+                accept: Some(vec![book_type.to_string()]),
+            })
+        };
+        assert!(is_valid_with_options(value, accept("religious-marriage")));
+        assert!(!is_valid_with_options(value, accept("marriage")));
     }
 
     #[test]
