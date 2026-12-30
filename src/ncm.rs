@@ -1,3 +1,5 @@
+use crate::mask;
+
 /// NCM (Nomenclatura Comum do Mercosul) utilities.
 ///
 /// Data source: Siscomex/Receita Federal/MDIC-Gecex NCM table; see
@@ -111,6 +113,29 @@ pub fn format(value: &str) -> String {
     apply_grouped_mask(&digits, &[4, 2, 2], &[".", "."])
 }
 
+/// Options of [`format_with_options`].
+#[derive(Debug, Clone, Default)]
+pub struct FormatNcmOptions {
+    /// Completes the value with zeros on the left. Default: `false`.
+    pub pad: Option<bool>,
+}
+
+/// Formats an NCM code like [`format()`], with options.
+///
+/// # Examples
+///
+/// ```
+/// use brazilian_utils::ncm::{format_with_options, FormatNcmOptions};
+///
+/// let options = FormatNcmOptions { pad: Some(true) };
+/// assert_eq!(format_with_options("1012100", Some(options)), "0101.21.00");
+/// assert_eq!(format_with_options("", None), "");
+/// ```
+pub fn format_with_options(value: &str, options: Option<FormatNcmOptions>) -> String {
+    let pad = options.and_then(|o| o.pad).unwrap_or(false);
+    mask::apply(&mask::only_digits(value), "0000.00.00", pad)
+}
+
 /// Removes NCM formatting and keeps only digits, capped to 8 digits.
 /// Nothing is left-padded.
 ///
@@ -178,5 +203,18 @@ mod tests {
         assert_eq!(parse("84?ABC71.30.12abc"), "84713012");
         assert_eq!(parse(""), "");
         assert_eq!(parse("84713012999"), "84713012");
+    }
+
+    #[test]
+    fn test_format_with_options() {
+        let pad = |pad| Some(FormatNcmOptions { pad: Some(pad) });
+        assert_eq!(format_with_options("1012100", pad(true)), "0101.21.00");
+        assert_eq!(
+            format_with_options("1012100", pad(false)),
+            format("1012100")
+        );
+        assert_eq!(format_with_options("1012100", None), format("1012100"));
+        assert_eq!(format_with_options("", pad(true)), "");
+        assert_eq!(format_with_options("abc", pad(true)), "");
     }
 }

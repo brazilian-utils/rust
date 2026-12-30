@@ -1,3 +1,5 @@
+use crate::mask;
+
 /// CNO (Cadastro Nacional de Obras) utilities.
 ///
 /// The CNO registers a construction work with the Receita Federal; it
@@ -43,6 +45,29 @@ fn apply_grouped_mask(digits: &str, group_sizes: &[usize], separators: &[&str]) 
 pub fn format(value: &str) -> String {
     let digits: String = value.chars().filter(|c| c.is_ascii_digit()).collect();
     apply_grouped_mask(&digits, &[2, 3, 5, 2], &[".", ".", "/"])
+}
+
+/// Options of [`format_with_options`].
+#[derive(Debug, Clone, Default)]
+pub struct FormatCnoOptions {
+    /// Completes the value with zeros on the left. Default: `false`.
+    pub pad: Option<bool>,
+}
+
+/// Formats a CNO number like [`format()`], with options.
+///
+/// # Examples
+///
+/// ```
+/// use brazilian_utils::cno::{format_with_options, FormatCnoOptions};
+///
+/// let options = FormatCnoOptions { pad: Some(true) };
+/// assert_eq!(format_with_options("130137368", Some(options)), "00.013.01373/68");
+/// assert_eq!(format_with_options("", None), "");
+/// ```
+pub fn format_with_options(value: &str, options: Option<FormatCnoOptions>) -> String {
+    let pad = options.and_then(|o| o.pad).unwrap_or(false);
+    mask::apply(&mask::only_digits(value), "00.000.00000/00", pad)
 }
 
 /// Validates a CNO number: 12 digits, 11 base digits and one check digit.
@@ -129,5 +154,21 @@ mod tests {
         assert_eq!(parse("11.?ABC113.01373/68abc"), "111130137368");
         assert_eq!(parse(""), "");
         assert_eq!(parse("111130137368999"), "111130137368");
+    }
+
+    #[test]
+    fn test_format_with_options() {
+        let pad = |pad| Some(FormatCnoOptions { pad: Some(pad) });
+        assert_eq!(
+            format_with_options("130137368", pad(true)),
+            "00.013.01373/68"
+        );
+        assert_eq!(
+            format_with_options("130137368", pad(false)),
+            format("130137368")
+        );
+        assert_eq!(format_with_options("130137368", None), format("130137368"));
+        assert_eq!(format_with_options("", pad(true)), "");
+        assert_eq!(format_with_options("abc", pad(true)), "");
     }
 }

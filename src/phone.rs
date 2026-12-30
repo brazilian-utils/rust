@@ -1,3 +1,5 @@
+use crate::mask;
+
 /// Phone (telefone) utilities for Brazilian phone numbers.
 ///
 /// Supports both mobile and landline phone numbers.
@@ -338,6 +340,8 @@ pub fn is_valid_service(phone_number: &str) -> bool {
 /// the input first — unlike a DDD-aware mask, this mask does not need to
 /// know whether the value carries an area code.
 ///
+/// See [`format()`] for the other masks.
+///
 /// # Arguments
 ///
 /// * `phone` - The phone number to format.
@@ -382,6 +386,182 @@ pub fn format_phone(phone: &str) -> String {
     } else {
         format!("{}-{}", prefix, suffix)
     }
+}
+
+/// Options of [`format()`].
+#[derive(Debug, Clone, Default)]
+pub struct FormatPhoneOptions {
+    /// How to write the number. Default, also for an unknown value: `"sn"`.
+    ///
+    /// - `"sn"`: the subscriber number, without DDD, as `98888-7777`
+    /// - `"nanp"`: `(11) 98888-7777`
+    /// - `"international"`: `+55 11 98888-7777`
+    /// - `"e164"`: `+5511988887777`
+    /// - `"service"`: `0800 123 4567`, `4004-1234` or `190`
+    /// - `"auto"`: the one that fits the number
+    pub mask: Option<String>,
+    /// Hides the subscriber number, except for its last two digits. Default:
+    /// `false`.
+    pub obfuscate: Option<bool>,
+}
+
+/// Formats a phone number, as far as the digits go.
+///
+/// Only the structure changes: it does not validate the number (use
+/// [`is_valid`]). A country code written as `+55` or `0055` is not part of the
+/// national number.
+///
+/// # Examples
+///
+/// ```
+/// use brazilian_utils::phone::{format, FormatPhoneOptions};
+///
+/// let mask = |mask: &str| {
+///     Some(FormatPhoneOptions { mask: Some(mask.to_string()), ..Default::default() })
+/// };
+/// assert_eq!(format("988887777", None), "98888-7777");
+/// assert_eq!(format("11988887777", mask("nanp")), "(11) 98888-7777");
+/// assert_eq!(format("11988887777", mask("e164")), "+5511988887777");
+/// assert_eq!(format("08001234567", mask("auto")), "0800 123 4567");
+/// ```
+pub fn format(value: &str, options: Option<FormatPhoneOptions>) -> String {
+    let options = options.unwrap_or_default();
+    let obfuscate = options.obfuscate.unwrap_or(false);
+    let national = normalize(value);
+    let service = service_digits(value);
+
+    let mask = match options.mask.as_deref() {
+        Some("auto") if is_service_digits(&service) => "service",
+        Some("auto") if national != mask::only_digits(value) => "international",
+        Some("auto") if national.len() > SUBSCRIBER_NUMBER_LENGTH => "nanp",
+        Some(mask) => mask,
+        None => "sn",
+    };
+
+    match mask {
+        "service" => format_service(&service, obfuscate),
+        "e164" | "international" if is_service_digits(&service) => {
+            format_service(&service, obfuscate)
+        }
+        "e164" | "international" if national.is_empty() => String::new(),
+        "e164" => {
+            let is_mobile = national.len() > LANDLINE_LENGTH;
+            let pattern = match (obfuscate, is_mobile) {
+                (false, _) => "00000000000",
+                (true, true) => "00*******00",
+                (true, false) => "00******00",
+            };
+            format!("+55{}", mask::apply(&national, pattern, false))
+        }
+        "international" => {
+            let is_mobile = national.len() > LANDLINE_LENGTH;
+            let pattern = match (obfuscate, is_mobile) {
+                (false, true) => "00 00000-0000",
+                (false, false) => "00 0000-0000",
+                (true, true) => "00 *****-**00",
+                (true, false) => "00 ****-**00",
+            };
+            format!("+55 {}", mask::apply(&national, pattern, false))
+        }
+        _ => {
+            let digits = strip_explicit_country_code(value);
+            let pattern = match (mask, obfuscate, digits.len() == LANDLINE_LENGTH) {
+                ("nanp", false, true) => "(00) 0000-0000",
+                ("nanp", false, false) => "(00) 00000-0000",
+                ("nanp", true, true) => "(00) ****-**00",
+                ("nanp", true, false) => "(00) *****-**00",
+                (_, false, _) => "00000-0000",
+                (_, true, _) => "*****-**00",
+            };
+            mask::apply(&digits, pattern, false)
+        }
+    }
+}
+
+/// Digits of a mobile subscriber number, without DDD.
+const SUBSCRIBER_NUMBER_LENGTH: usize = 9;
+
+/// Digits of a landline number, with DDD.
+const LANDLINE_LENGTH: usize = 10;
+
+/// Digits of a mobile number, with DDD.
+const MOBILE_LENGTH: usize = 11;
+
+/// Prefixes of the non-geographic numbers (CNG), such as 0800.
+const NON_GEOGRAPHIC_PREFIXES: &[&str] = &["0300", "0303", "0500", "0800", "0900"];
+
+/// Prefixes of the 8-digit numbers with a single national tariff.
+const ABBREVIATED_PREFIXES: &[&str] = &["300", "400"];
+
+/// Public utility codes designated by Anatel.
+const UTILITY_CODES: &[&str] = &[
+    "100", "102", "103", "104", "105", "106", "111", "112", "115", "116", "117", "118", "121",
+    "123", "125", "127", "128", "129", "130", "132", "133", "134", "135", "136", "138", "141",
+    "142", "145", "146", "147", "148", "150", "151", "152", "153", "154", "155", "156", "157",
+    "158", "159", "160", "161", "162", "163", "164", "165", "166", "167", "168", "174", "180",
+    "181", "185", "188", "190", "191", "192", "193", "194", "195", "196", "197", "198", "199",
+];
+
+/// The digits of a phone, without a country code written as `+55` or `0055`.
+fn strip_explicit_country_code(value: &str) -> String {
+    let text = value.trim_start();
+    let national = text
+        .strip_prefix('+')
+        .or_else(|| text.strip_prefix("00"))
+        .and_then(|rest| rest.trim_start().strip_prefix("55"));
+    mask::only_digits(national.unwrap_or(value))
+}
+
+/// The digits of a phone, without the country code. One that is not explicit is
+/// only removed when what is left has the length of a national number.
+fn normalize(value: &str) -> String {
+    let digits = mask::only_digits(value);
+    let national = strip_explicit_country_code(value);
+    if national.len() != digits.len() {
+        return national;
+    }
+
+    ["0055", "55"]
+        .iter()
+        .filter_map(|prefix| digits.strip_prefix(prefix))
+        .find(|national| matches!(national.len(), LANDLINE_LENGTH | MOBILE_LENGTH))
+        .unwrap_or(&digits)
+        .to_string()
+}
+
+/// The digits of a service phone, without the country code.
+fn service_digits(value: &str) -> String {
+    let national = normalize(value);
+    if is_service_digits(&national) {
+        national
+    } else {
+        strip_explicit_country_code(value)
+    }
+}
+
+fn has_prefix(digits: &str, prefixes: &[&str]) -> bool {
+    prefixes.iter().any(|prefix| digits.starts_with(prefix))
+}
+
+fn is_service_digits(digits: &str) -> bool {
+    match digits.len() {
+        11 => has_prefix(digits, NON_GEOGRAPHIC_PREFIXES),
+        8 => has_prefix(digits, ABBREVIATED_PREFIXES),
+        _ => UTILITY_CODES.contains(&digits),
+    }
+}
+
+fn format_service(digits: &str, obfuscate: bool) -> String {
+    let pattern = if has_prefix(digits, NON_GEOGRAPHIC_PREFIXES) {
+        ["0000 000 0000", "0000 *** **00"]
+    } else if has_prefix(digits, ABBREVIATED_PREFIXES) {
+        ["0000-0000", "0000-**00"]
+    } else if obfuscate && !is_service_digits(digits) {
+        return "*".repeat(digits.len());
+    } else {
+        return digits.to_string();
+    };
+    mask::apply(digits, pattern[usize::from(obfuscate)], false)
 }
 
 /// Generate a valid DDD (area code) number.
@@ -686,5 +866,71 @@ mod tests {
             remove_international_dialing_code("55 11 99402 9275"),
             "11994029275"
         );
+    }
+
+    #[test]
+    fn test_format() {
+        let options = |mask: &str, obfuscate| {
+            Some(FormatPhoneOptions {
+                mask: Some(mask.to_string()),
+                obfuscate: Some(obfuscate),
+            })
+        };
+        let mobile = "11988887777";
+        let landline = "1130001234";
+        for (value, mask, plain, hidden) in [
+            ("988887777", "sn", "98888-7777", "*****-**77"),
+            ("988887777", "unknown", "98888-7777", "*****-**77"),
+            (mobile, "nanp", "(11) 98888-7777", "(11) *****-**77"),
+            (landline, "nanp", "(11) 3000-1234", "(11) ****-**34"),
+            (
+                mobile,
+                "international",
+                "+55 11 98888-7777",
+                "+55 11 *****-**77",
+            ),
+            (
+                landline,
+                "international",
+                "+55 11 3000-1234",
+                "+55 11 ****-**34",
+            ),
+            (mobile, "e164", "+5511988887777", "+5511*******77"),
+            (landline, "e164", "+551130001234", "+5511******34"),
+            ("08001234567", "service", "0800 123 4567", "0800 *** **67"),
+            ("08001234567", "e164", "0800 123 4567", "0800 *** **67"),
+            ("40041234", "service", "4004-1234", "4004-**34"),
+            ("190", "service", "190", "190"),
+            ("191234", "service", "191234", "******"),
+            ("988887777", "auto", "98888-7777", "*****-**77"),
+            (mobile, "auto", "(11) 98888-7777", "(11) *****-**77"),
+            (
+                "+55 11 98888-7777",
+                "auto",
+                "+55 11 98888-7777",
+                "+55 11 *****-**77",
+            ),
+            ("08001234567", "auto", "0800 123 4567", "0800 *** **67"),
+            ("", "e164", "", ""),
+            ("", "auto", "", ""),
+        ] {
+            assert_eq!(
+                format(value, options(mask, false)),
+                plain,
+                "{} {}",
+                value,
+                mask
+            );
+            assert_eq!(
+                format(value, options(mask, true)),
+                hidden,
+                "{} {}",
+                value,
+                mask
+            );
+        }
+        assert_eq!(format("+55 11 9", None), "119");
+        assert_eq!(format("5511988887777", None), "55119-8888");
+        assert_eq!(format("0055 11988887777", None), "11988-8877");
     }
 }

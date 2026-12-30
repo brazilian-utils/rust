@@ -2,6 +2,7 @@
 //!
 //! Data source: CONFAZ, annexes of Convênio ICMS 142/18; see
 //! `src/data/cest.json` for provenance. Revoked items are not in the table.
+use crate::mask;
 use regex::Regex;
 use serde::Deserialize;
 use std::collections::HashMap;
@@ -113,6 +114,29 @@ fn apply_grouped_mask(digits: &str, group_sizes: &[usize], separators: &[&str]) 
 /// ```
 pub fn format(value: &str) -> String {
     apply_grouped_mask(&parse(value), &[2, 3, 2], &[".", "."])
+}
+
+/// Options of [`format_with_options`].
+#[derive(Debug, Clone, Default)]
+pub struct FormatCestOptions {
+    /// Completes the value with zeros on the left. Default: `false`.
+    pub pad: Option<bool>,
+}
+
+/// Formats a CEST like [`format()`], with options.
+///
+/// # Examples
+///
+/// ```
+/// use brazilian_utils::cest::{format_with_options, FormatCestOptions};
+///
+/// let options = FormatCestOptions { pad: Some(true) };
+/// assert_eq!(format_with_options("100100", Some(options)), "01.001.00");
+/// assert_eq!(format_with_options("", None), "");
+/// ```
+pub fn format_with_options(value: &str, options: Option<FormatCestOptions>) -> String {
+    let pad = options.and_then(|o| o.pad).unwrap_or(false);
+    mask::apply(&mask::only_digits(value), "00.000.00", pad)
 }
 
 /// Removes CEST formatting and keeps only digits, capped to 7 digits. Nothing
@@ -294,5 +318,15 @@ mod tests {
             assert!(is_valid(code), "{code}");
             assert_eq!(get(code).unwrap().code, *code);
         }
+    }
+
+    #[test]
+    fn test_format_with_options() {
+        let pad = |pad| Some(FormatCestOptions { pad: Some(pad) });
+        assert_eq!(format_with_options("100100", pad(true)), "01.001.00");
+        assert_eq!(format_with_options("100100", pad(false)), format("100100"));
+        assert_eq!(format_with_options("100100", None), format("100100"));
+        assert_eq!(format_with_options("", pad(true)), "");
+        assert_eq!(format_with_options("abc", pad(true)), "");
     }
 }

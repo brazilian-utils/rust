@@ -1,3 +1,5 @@
+use crate::mask;
+
 /// Legal Nature (Natureza Jurídica) utilities for Brazilian companies.
 ///
 /// This module provides utilities for consulting and validating the official
@@ -280,6 +282,29 @@ pub fn format(value: &str) -> String {
     }
 }
 
+/// Options of [`format_with_options`].
+#[derive(Debug, Clone, Default)]
+pub struct FormatLegalNatureOptions {
+    /// Completes the value with zeros on the left. Default: `false`.
+    pub pad: Option<bool>,
+}
+
+/// Formats a legal nature code like [`format()`], with options.
+///
+/// # Examples
+///
+/// ```
+/// use brazilian_utils::legal_nature::{format_with_options, FormatLegalNatureOptions};
+///
+/// let options = FormatLegalNatureOptions { pad: Some(true) };
+/// assert_eq!(format_with_options("62", Some(options)), "006-2");
+/// assert_eq!(format_with_options("", None), "");
+/// ```
+pub fn format_with_options(value: &str, options: Option<FormatLegalNatureOptions>) -> String {
+    let pad = options.and_then(|o| o.pad).unwrap_or(false);
+    mask::apply(&mask::only_digits(value), "000-0", pad)
+}
+
 /// Generates a random valid legal nature code (4 digits), drawn only among
 /// the 92 codes in force, never a retired one.
 ///
@@ -463,5 +488,15 @@ mod tests {
         assert_eq!(parse("2062"), "2062");
         assert_eq!(parse("206299"), "2062");
         assert_eq!(parse(""), "");
+    }
+
+    #[test]
+    fn test_format_with_options() {
+        let pad = |pad| Some(FormatLegalNatureOptions { pad: Some(pad) });
+        assert_eq!(format_with_options("62", pad(true)), "006-2");
+        assert_eq!(format_with_options("62", pad(false)), format("62"));
+        assert_eq!(format_with_options("62", None), format("62"));
+        assert_eq!(format_with_options("", pad(true)), "");
+        assert_eq!(format_with_options("abc", pad(true)), "");
     }
 }

@@ -3,6 +3,8 @@
 //! The CNS is the unique identifier of a SUS (Sistema Único de Saúde) user,
 //! health professional or health facility.
 
+use crate::mask;
+
 /// Applies a grouped mask to a digit string, as far as the digits go.
 fn apply_grouped_mask(digits: &str, group_sizes: &[usize], separators: &[&str]) -> String {
     let mut result = String::new();
@@ -41,6 +43,29 @@ fn apply_grouped_mask(digits: &str, group_sizes: &[usize], separators: &[&str]) 
 pub fn format(value: &str) -> String {
     let digits: String = value.chars().filter(|c| c.is_ascii_digit()).collect();
     apply_grouped_mask(&digits, &[3, 4, 4, 4], &[" ", " ", " "])
+}
+
+/// Options of [`format_with_options`].
+#[derive(Debug, Clone, Default)]
+pub struct FormatCnsOptions {
+    /// Completes the value with zeros on the left. Default: `false`.
+    pub pad: Option<bool>,
+}
+
+/// Formats a CNS number like [`format()`], with options.
+///
+/// # Examples
+///
+/// ```
+/// use brazilian_utils::cns::{format_with_options, FormatCnsOptions};
+///
+/// let options = FormatCnsOptions { pad: Some(true) };
+/// assert_eq!(format_with_options("89010001", Some(options)), "000 0000 8901 0001");
+/// assert_eq!(format_with_options("", None), "");
+/// ```
+pub fn format_with_options(value: &str, options: Option<FormatCnsOptions>) -> String {
+    let pad = options.and_then(|o| o.pad).unwrap_or(false);
+    mask::apply(&mask::only_digits(value), "000 0000 0000 0000", pad)
 }
 
 /// Validates a CNS number: 15 digits, starting with 1, 2, 7, 8 or 9 (a
@@ -133,5 +158,21 @@ mod tests {
         assert_eq!(parse("123.?ABC4567 8901-0000abc"), "123456789010000");
         assert_eq!(parse(""), "");
         assert_eq!(parse("123456789010000999"), "123456789010000");
+    }
+
+    #[test]
+    fn test_format_with_options() {
+        let pad = |pad| Some(FormatCnsOptions { pad: Some(pad) });
+        assert_eq!(
+            format_with_options("89010001", pad(true)),
+            "000 0000 8901 0001"
+        );
+        assert_eq!(
+            format_with_options("89010001", pad(false)),
+            format("89010001")
+        );
+        assert_eq!(format_with_options("89010001", None), format("89010001"));
+        assert_eq!(format_with_options("", pad(true)), "");
+        assert_eq!(format_with_options("abc", pad(true)), "");
     }
 }

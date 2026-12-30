@@ -1,3 +1,5 @@
+use crate::mask;
+
 /// PIS (Programa de Integração Social) utilities for Brazilian social integration numbers.
 use rand::Rng;
 
@@ -107,6 +109,8 @@ pub fn is_valid(pis: &str) -> bool {
 /// This function takes a valid numbers-only PIS string as input
 /// and adds standard formatting visual aid symbols for display.
 ///
+/// See [`format()`] to format without validating, or with options.
+///
 /// # Arguments
 ///
 /// * `pis` - A valid numbers-only PIS string.
@@ -137,6 +141,49 @@ pub fn format_pis(pis: &str) -> Option<String> {
         &pis[8..10],
         &pis[10..11]
     ))
+}
+
+/// Options of [`format()`].
+#[derive(Debug, Clone, Default)]
+pub struct FormatPisOptions {
+    /// Completes the value with zeros on the left. Default: `false`.
+    pub pad: Option<bool>,
+    /// Hides the first three digits and the check digit. Default: `false`.
+    pub obfuscate: Option<bool>,
+}
+
+/// Formats a PIS with the mask `000.00000.00-0`, as far as the digits go.
+///
+/// Only the structure changes: unlike [`format_pis`], it does not validate the
+/// value (use [`is_valid`]).
+///
+/// # Examples
+///
+/// ```
+/// use brazilian_utils::pis::{format, FormatPisOptions};
+///
+/// assert_eq!(format("12345678900", None), "123.45678.90-0");
+/// assert_eq!(format("5678900", None), "567.8900");
+/// assert_eq!(format("", None), "");
+///
+/// let options = FormatPisOptions { pad: Some(true), ..Default::default() };
+/// assert_eq!(format("5678900", Some(options)), "000.05678.90-0");
+///
+/// let options = FormatPisOptions { obfuscate: Some(true), ..Default::default() };
+/// assert_eq!(format("12345678900", Some(options)), "***.45678.90-*");
+/// ```
+pub fn format(value: &str, options: Option<FormatPisOptions>) -> String {
+    let options = options.unwrap_or_default();
+    let pattern = if options.obfuscate.unwrap_or(false) {
+        "***.00000.00-*"
+    } else {
+        "000.00000.00-0"
+    };
+    mask::apply(
+        &mask::only_digits(value),
+        pattern,
+        options.pad.unwrap_or(false),
+    )
 }
 
 /// Generate a random valid Brazilian PIS number.
@@ -302,5 +349,30 @@ mod tests {
         assert_eq!(parse("123#Error*&@#45678#Char!90-1"), "12345678901");
         assert_eq!(parse(""), "");
         assert_eq!(parse("12345678901123"), "12345678901");
+    }
+
+    #[test]
+    fn test_format() {
+        assert_eq!(format("12345678900", None), "123.45678.90-0");
+        assert_eq!(format("123.45678.90-0", None), "123.45678.90-0");
+        assert_eq!(format("1234567890099", None), "123.45678.90-0");
+        assert_eq!(format("5678900", None), "567.8900");
+        assert_eq!(format("", None), "");
+        assert_eq!(format("abc", None), "");
+
+        let pad = || {
+            Some(FormatPisOptions {
+                pad: Some(true),
+                ..Default::default()
+            })
+        };
+        assert_eq!(format("5678900", pad()), "000.05678.90-0");
+        assert_eq!(format("", pad()), "");
+
+        let hidden = Some(FormatPisOptions {
+            obfuscate: Some(true),
+            ..Default::default()
+        });
+        assert_eq!(format("12345678900", hidden), "***.45678.90-*");
     }
 }

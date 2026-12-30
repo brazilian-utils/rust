@@ -1,5 +1,7 @@
 //! CAEPF (Cadastro de Atividade Econômica da Pessoa Física) utilities.
 
+use crate::mask;
+
 /// Applies a grouped mask to a digit string, as far as the digits go.
 fn apply_grouped_mask(digits: &str, group_sizes: &[usize], separators: &[&str]) -> String {
     let mut result = String::new();
@@ -72,6 +74,29 @@ fn check_digits(base12: &str) -> u32 {
 pub fn format(value: &str) -> String {
     let digits: String = value.chars().filter(|c| c.is_ascii_digit()).collect();
     apply_grouped_mask(&digits, &[3, 3, 3, 3, 2], &[".", ".", "/", "-"])
+}
+
+/// Options of [`format_with_options`].
+#[derive(Debug, Clone, Default)]
+pub struct FormatCaepfOptions {
+    /// Completes the value with zeros on the left. Default: `false`.
+    pub pad: Option<bool>,
+}
+
+/// Formats a CAEPF number like [`format()`], with options.
+///
+/// # Examples
+///
+/// ```
+/// use brazilian_utils::caepf::{format_with_options, FormatCaepfOptions};
+///
+/// let options = FormatCaepfOptions { pad: Some(true) };
+/// assert_eq!(format_with_options("11861000184", Some(options)), "000.118.610/001-84");
+/// assert_eq!(format_with_options("", None), "");
+/// ```
+pub fn format_with_options(value: &str, options: Option<FormatCaepfOptions>) -> String {
+    let pad = options.and_then(|o| o.pad).unwrap_or(false);
+    mask::apply(&mask::only_digits(value), "000.000.000/000-00", pad)
 }
 
 /// Validates a CAEPF number: 14 digits, the 9-digit CPF base of the holder,
@@ -161,5 +186,24 @@ mod tests {
         assert_eq!(parse("293.?ABC118.610/001-84abc"), "29311861000184");
         assert_eq!(parse(""), "");
         assert_eq!(parse("29311861000184999"), "29311861000184");
+    }
+
+    #[test]
+    fn test_format_with_options() {
+        let pad = |pad| Some(FormatCaepfOptions { pad: Some(pad) });
+        assert_eq!(
+            format_with_options("11861000184", pad(true)),
+            "000.118.610/001-84"
+        );
+        assert_eq!(
+            format_with_options("11861000184", pad(false)),
+            format("11861000184")
+        );
+        assert_eq!(
+            format_with_options("11861000184", None),
+            format("11861000184")
+        );
+        assert_eq!(format_with_options("", pad(true)), "");
+        assert_eq!(format_with_options("abc", pad(true)), "");
     }
 }

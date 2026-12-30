@@ -1,3 +1,5 @@
+use crate::mask;
+
 /// CFOP (Código Fiscal de Operações e Prestações) utilities.
 ///
 /// Data source: CONFAZ Anexo II (Convênio SINIEF s/nº 1970, as amended); see
@@ -155,6 +157,29 @@ pub fn format(value: &str) -> String {
     apply_grouped_mask(&parse(value), &[1, 3], &["."])
 }
 
+/// Options of [`format_with_options`].
+#[derive(Debug, Clone, Default)]
+pub struct FormatCfopOptions {
+    /// Completes the value with zeros on the left. Default: `false`.
+    pub pad: Option<bool>,
+}
+
+/// Formats a CFOP code like [`format()`], with options.
+///
+/// # Examples
+///
+/// ```
+/// use brazilian_utils::cfop::{format_with_options, FormatCfopOptions};
+///
+/// let options = FormatCfopOptions { pad: Some(true) };
+/// assert_eq!(format_with_options("102", Some(options)), "0.102");
+/// assert_eq!(format_with_options("", None), "");
+/// ```
+pub fn format_with_options(value: &str, options: Option<FormatCfopOptions>) -> String {
+    let pad = options.and_then(|o| o.pad).unwrap_or(false);
+    mask::apply(&mask::only_digits(value), "0.000", pad)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -208,5 +233,15 @@ mod tests {
         for (value, expected) in cases {
             assert_eq!(format(value), expected, "{value:?}");
         }
+    }
+
+    #[test]
+    fn test_format_with_options() {
+        let pad = |pad| Some(FormatCfopOptions { pad: Some(pad) });
+        assert_eq!(format_with_options("102", pad(true)), "0.102");
+        assert_eq!(format_with_options("102", pad(false)), format("102"));
+        assert_eq!(format_with_options("102", None), format("102"));
+        assert_eq!(format_with_options("", pad(true)), "");
+        assert_eq!(format_with_options("abc", pad(true)), "");
     }
 }

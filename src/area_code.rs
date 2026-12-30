@@ -98,6 +98,22 @@ pub fn get_info(area_code: u32) -> Option<AreaCodeInfo> {
     })
 }
 
+/// Like [`get_info`], for a DDD written as text; only its digits count.
+///
+/// # Examples
+///
+/// ```
+/// use brazilian_utils::area_code::get_info_from_str;
+///
+/// assert_eq!(get_info_from_str("(11)").unwrap().state_code, "SP");
+/// assert_eq!(get_info_from_str("20"), None);
+/// assert_eq!(get_info_from_str(""), None);
+/// ```
+pub fn get_info_from_str(area_code: &str) -> Option<AreaCodeInfo> {
+    let digits: String = area_code.chars().filter(|c| c.is_ascii_digit()).collect();
+    get_info(digits.parse().ok()?)
+}
+
 /// Returns every DDD (area code) that serves a state, sorted in ascending
 /// order.
 ///
@@ -271,6 +287,15 @@ mod tests {
                     .contains(&m.state_code),
                 "{m:?}"
             );
+        }
+    }
+
+    #[test]
+    fn test_get_info_from_str() {
+        assert_eq!(get_info_from_str("61"), get_info(61));
+        assert_eq!(get_info_from_str(" 011 "), get_info(11));
+        for value in ["", "abc", "20", "0", "99999999999999999999"] {
+            assert_eq!(get_info_from_str(value), None, "{}", value);
         }
     }
 }

@@ -31,6 +31,7 @@ pub mod isbn;
 pub mod legal_nature;
 pub mod legal_process;
 pub mod license_plate;
+mod mask;
 pub mod municipality;
 pub mod nbs;
 pub mod ncm;

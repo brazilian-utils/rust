@@ -1,5 +1,6 @@
 //! Inscrição SUFRAMA (registration of a company in the Superintendência da
 //! Zona Franca de Manaus) utilities.
+use crate::mask;
 use rand::Rng;
 use regex::Regex;
 use std::sync::OnceLock;
@@ -75,6 +76,29 @@ pub fn parse(value: &str) -> String {
 /// ```
 pub fn format(value: &str) -> String {
     apply_grouped_mask(&parse(value), &[2, 4, 3], &[".", "."])
+}
+
+/// Options of [`format_with_options`].
+#[derive(Debug, Clone, Default)]
+pub struct FormatSuframaOptions {
+    /// Completes the value with zeros on the left. Default: `false`.
+    pub pad: Option<bool>,
+}
+
+/// Formats an Inscrição SUFRAMA like [`format()`], with options.
+///
+/// # Examples
+///
+/// ```
+/// use brazilian_utils::suframa::{format_with_options, FormatSuframaOptions};
+///
+/// let options = FormatSuframaOptions { pad: Some(true) };
+/// assert_eq!(format_with_options("23456789", Some(options)), "02.3456.789");
+/// assert_eq!(format_with_options("", None), "");
+/// ```
+pub fn format_with_options(value: &str, options: Option<FormatSuframaOptions>) -> String {
+    let pad = options.and_then(|o| o.pad).unwrap_or(false);
+    mask::apply(&mask::only_digits(value), "00.0000.000", pad)
 }
 
 /// Checks whether an Inscrição SUFRAMA is valid, with or without its mask. The
@@ -230,5 +254,18 @@ mod tests {
             assert!(!is_valid(value), "{value:?}");
             assert!(format(value).is_ascii(), "{value:?}");
         }
+    }
+
+    #[test]
+    fn test_format_with_options() {
+        let pad = |pad| Some(FormatSuframaOptions { pad: Some(pad) });
+        assert_eq!(format_with_options("23456789", pad(true)), "02.3456.789");
+        assert_eq!(
+            format_with_options("23456789", pad(false)),
+            format("23456789")
+        );
+        assert_eq!(format_with_options("23456789", None), format("23456789"));
+        assert_eq!(format_with_options("", pad(true)), "");
+        assert_eq!(format_with_options("abc", pad(true)), "");
     }
 }

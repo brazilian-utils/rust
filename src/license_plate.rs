@@ -31,6 +31,8 @@ pub fn remove_symbols(license_plate: &str) -> String {
 /// This function receives a license plate in any pattern (LLLNNNN or LLLNLNN)
 /// and returns a formatted version.
 ///
+/// See [`format()`] to format an incomplete plate.
+///
 /// # Arguments
 ///
 /// * `license_plate` - A license plate string.
@@ -65,6 +67,55 @@ pub fn format_license_plate(license_plate: &str) -> Option<String> {
     None
 }
 
+/// Formats a license plate, as far as the characters go: the old format gets
+/// its hyphen, the Mercosul format none.
+///
+/// Unlike [`format_license_plate`], it accepts an incomplete plate. Characters
+/// that fit neither format give an empty string.
+///
+/// # Examples
+///
+/// ```
+/// use brazilian_utils::license_plate::format;
+///
+/// assert_eq!(format("abc1234"), "ABC-1234");
+/// assert_eq!(format("abc1e34"), "ABC1E34");
+/// assert_eq!(format("abc12"), "ABC-12");
+/// assert_eq!(format("1234"), "");
+/// ```
+pub fn format(value: &str) -> String {
+    let plate: String = value
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric())
+        .map(|c| c.to_ascii_uppercase())
+        .take(7)
+        .collect();
+    let (head, tail) = plate.split_at(plate.len().min(3));
+
+    if head.is_empty() || !head.chars().all(|c| c.is_ascii_uppercase()) {
+        return String::new();
+    }
+    if tail.is_empty() {
+        return plate;
+    }
+    if tail.chars().all(|c| c.is_ascii_digit()) {
+        return format!("{}-{}", head, tail);
+    }
+
+    let is_mercosul = tail.chars().enumerate().all(|(i, c)| {
+        if i == 1 {
+            c.is_ascii_uppercase()
+        } else {
+            c.is_ascii_digit()
+        }
+    });
+    if is_mercosul {
+        plate
+    } else {
+        String::new()
+    }
+}
+
 /// Checks if a license plate string matches the old format (LLLNNNN).
 ///
 /// # Arguments
@@ -77,7 +128,7 @@ pub fn format_license_plate(license_plate: &str) -> Option<String> {
 fn is_valid_old_format(license_plate: &str) -> bool {
     let plate = license_plate.trim().to_uppercase();
 
-    if plate.len() != 7 {
+    if plate.len() != 7 || !plate.is_ascii() {
         return false;
     }
 
@@ -104,7 +155,7 @@ fn is_valid_old_format(license_plate: &str) -> bool {
 fn is_valid_mercosul(license_plate: &str) -> bool {
     let plate = license_plate.trim().to_uppercase();
 
-    if plate.len() != 7 {
+    if plate.len() != 7 || !plate.is_ascii() {
         return false;
     }
 
@@ -497,5 +548,37 @@ mod tests {
 
         // Very unlikely to generate the same plate twice
         assert!(plate1 != plate2 || plate2 != plate3);
+    }
+
+    #[test]
+    fn test_format() {
+        for (value, expected) in [
+            ("ABC1234", "ABC-1234"),
+            ("abc-1234", "ABC-1234"),
+            ("abc1d23", "ABC1D23"),
+            ("ab", "AB"),
+            ("abc", "ABC"),
+            ("abc1", "ABC-1"),
+            ("abc1d", "ABC1D"),
+            ("abc1d2", "ABC1D2"),
+            ("ABC12345", "ABC-1234"),
+            ("", ""),
+            ("1", ""),
+            ("AB1", ""),
+            ("ABCD", ""),
+            ("ABC1DD", ""),
+            ("ABC12D", ""),
+        ] {
+            assert_eq!(format(value), expected, "{}", value);
+        }
+    }
+
+    #[test]
+    fn test_non_ascii_plate_does_not_panic() {
+        for plate in ["ÀBC123", "çççç", "ABC1é3", "ÀÀÀ1"] {
+            assert!(!is_valid(plate));
+            assert_eq!(get_format(plate), None);
+            assert_eq!(format_license_plate(plate), None);
+        }
     }
 }

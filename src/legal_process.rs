@@ -1,3 +1,5 @@
+use crate::mask;
+
 /// Legal process (processo jurídico) utilities for Brazilian legal system.
 use chrono::Datelike;
 use rand::Rng;
@@ -74,6 +76,8 @@ pub fn parse(value: &str) -> String {
 /// This function formats a 20-digit string into the standard Brazilian legal
 /// process format: NNNNNNN-DD.AAAA.J.TR.OOOO
 ///
+/// See [`format()`] to format without validating, or with options.
+///
 /// # Arguments
 ///
 /// * `legal_process_id` - A 20-digits string representing the legal process ID.
@@ -110,6 +114,35 @@ pub fn format_legal_process(legal_process_id: &str) -> Option<String> {
     } else {
         None
     }
+}
+
+/// Options of [`format()`].
+#[derive(Debug, Clone, Default)]
+pub struct FormatProcessoJuridicoOptions {
+    /// Completes the value with zeros on the left. Default: `false`.
+    pub pad: Option<bool>,
+}
+
+/// Formats a legal process number with the mask `0000000-00.0000.0.00.0000`, as far as the digits go.
+///
+/// Only the structure changes: unlike [`format_legal_process`], it does not validate the
+/// value (use [`is_valid`]).
+///
+/// # Examples
+///
+/// ```
+/// use brazilian_utils::legal_process::{format, FormatProcessoJuridicoOptions};
+///
+/// assert_eq!(format("00020802520125150049", None), "0002080-25.2012.5.15.0049");
+/// assert_eq!(format("2520125150049", None), "2520125-15.0049");
+/// assert_eq!(format("", None), "");
+///
+/// let options = FormatProcessoJuridicoOptions { pad: Some(true) };
+/// assert_eq!(format("2520125150049", Some(options)), "0000000-25.2012.5.15.0049");
+/// ```
+pub fn format(value: &str, options: Option<FormatProcessoJuridicoOptions>) -> String {
+    let pad = options.and_then(|o| o.pad).unwrap_or(false);
+    mask::apply(&mask::only_digits(value), "0000000-00.0000.0.00.0000", pad)
 }
 
 /// Calculate the checksum for a legal process ID.
@@ -870,5 +903,28 @@ mod tests {
             let info = get_info(&id).unwrap();
             assert_eq!(get_info(&format_legal_process(&id).unwrap()), Some(info));
         }
+    }
+
+    #[test]
+    fn test_format() {
+        assert_eq!(
+            format("00020802520125150049", None),
+            "0002080-25.2012.5.15.0049"
+        );
+        assert_eq!(
+            format("0002080-25.2012.5.15.0049", None),
+            "0002080-25.2012.5.15.0049"
+        );
+        assert_eq!(
+            format("0002080252012515004999", None),
+            "0002080-25.2012.5.15.0049"
+        );
+        assert_eq!(format("2520125150049", None), "2520125-15.0049");
+        assert_eq!(format("", None), "");
+        assert_eq!(format("abc", None), "");
+
+        let pad = || Some(FormatProcessoJuridicoOptions { pad: Some(true) });
+        assert_eq!(format("2520125150049", pad()), "0000000-25.2012.5.15.0049");
+        assert_eq!(format("", pad()), "");
     }
 }

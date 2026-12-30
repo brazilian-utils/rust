@@ -62,7 +62,7 @@ fn registry() -> BTreeMap<&'static str, Adapter> {
             ok(area_code::get_by_municipality_code(&code(a, 0)?))
         }),
         ("areaCode.getInfo", |a| {
-            ok(area_code::get_info(int(a, 0)?).map(|i| {
+            ok(area_code::get_info_from_str(&code(a, 0)?).map(|i| {
                 json!({
                     "areaCode": i.area_code, "stateCode": i.state_code, "stateName": i.state_name,
                     "regionCode": i.region_code, "regionName": i.region_name,
@@ -97,10 +97,16 @@ fn registry() -> BTreeMap<&'static str, Adapter> {
             ))
         }),
         // boleto
-        ("boleto.format", |a| ok(boleto::format(&code(a, 0)?))),
+        ("boleto.format", |a| {
+            let o = Fields::optional(a, 1, &["pad"])?;
+            let options = boleto::FormatBoletoOptions { pad: o.opt("pad")? };
+            ok(boleto::format_with_options(&code(a, 0)?, Some(options)))
+        }),
         ("boleto.generate", |a| {
-            none(a)?;
-            ok(boleto::generate())
+            let p = Fields::optional(a, 0, &["type"])?;
+            let boleto_type = p.opt_string("type")?;
+            let params = boleto::GenerateBoletoParams { boleto_type };
+            ok(boleto::generate_with_params(Some(params)))
         }),
         ("boleto.getInfo", |a| {
             ok(boleto::get_info(s(a, 0)?, None).map(|i| {
@@ -115,22 +121,38 @@ fn registry() -> BTreeMap<&'static str, Adapter> {
         ("boleto.isValid", |a| ok(boleto::is_valid(s(a, 0)?))),
         ("boleto.parse", |a| ok(boleto::parse(&code(a, 0)?))),
         // caepf
-        ("caepf.format", |a| ok(caepf::format(&code(a, 0)?))),
+        ("caepf.format", |a| {
+            let o = Fields::optional(a, 1, &["pad"])?;
+            let options = caepf::FormatCaepfOptions { pad: o.opt("pad")? };
+            ok(caepf::format_with_options(&code(a, 0)?, Some(options)))
+        }),
         ("caepf.isValid", |a| ok(caepf::is_valid(&code(a, 0)?))),
         ("caepf.parse", |a| ok(caepf::parse(&code(a, 0)?))),
         // cbo
-        ("cbo.format", |a| ok(cbo::format(&code(a, 0)?))),
+        ("cbo.format", |a| {
+            let o = Fields::optional(a, 1, &["pad"])?;
+            let options = cbo::FormatCboOptions { pad: o.opt("pad")? };
+            ok(cbo::format_with_options(&code(a, 0)?, Some(options)))
+        }),
         ("cbo.get", |a| {
             ok(cbo::get(&code(a, 0)?).map(|i| entry(i.code, i.description)))
         }),
         ("cbo.isValid", |a| ok(cbo::is_valid(&code(a, 0)?))),
         ("cbo.parse", |a| ok(cbo::parse(&code(a, 0)?))),
         // cei
-        ("cei.format", |a| ok(cei::format(&code(a, 0)?))),
+        ("cei.format", |a| {
+            let o = Fields::optional(a, 1, &["pad"])?;
+            let options = cei::FormatCeiOptions { pad: o.opt("pad")? };
+            ok(cei::format_with_options(&code(a, 0)?, Some(options)))
+        }),
         ("cei.isValid", |a| ok(cei::is_valid(&code(a, 0)?))),
         ("cei.parse", |a| ok(cei::parse(&code(a, 0)?))),
         // cep
-        ("cep.format", |a| ok(cep::format_cep(&code(a, 0)?))),
+        ("cep.format", |a| {
+            let o = Fields::optional(a, 1, &["pad"])?;
+            let options = cep::FormatCepOptions { pad: o.opt("pad")? };
+            ok(cep::format(&code(a, 0)?, Some(options)))
+        }),
         ("cep.generate", |a| {
             none(a)?;
             ok(cep::generate())
@@ -162,7 +184,11 @@ fn registry() -> BTreeMap<&'static str, Adapter> {
         ("cep.isValid", |a| ok(cep::is_valid(&code(a, 0)?))),
         ("cep.parse", |a| ok(cep::parse(&code(a, 0)?))),
         // certidao
-        ("certidao.format", |a| ok(certidao::format(&code(a, 0)?))),
+        ("certidao.format", |a| {
+            let o = Fields::optional(a, 1, &["pad"])?;
+            let options = certidao::FormatCertidaoOptions { pad: o.opt("pad")? };
+            ok(certidao::format_with_options(&code(a, 0)?, Some(options)))
+        }),
         ("certidao.getInfo", |a| {
             ok(certidao::get_info(s(a, 0)?).map(|i| {
                 json!({
@@ -172,10 +198,20 @@ fn registry() -> BTreeMap<&'static str, Adapter> {
                 })
             }))
         }),
-        ("certidao.isValid", |a| ok(certidao::is_valid(s(a, 0)?))),
+        ("certidao.isValid", |a| {
+            let o = Fields::optional(a, 1, &["accept"])?;
+            let options = certidao::IsValidCertidaoOptions {
+                accept: o.opt("accept")?,
+            };
+            ok(certidao::is_valid_with_options(s(a, 0)?, Some(options)))
+        }),
         ("certidao.parse", |a| ok(certidao::parse(&code(a, 0)?))),
         // cest
-        ("cest.format", |a| ok(cest::format(&code(a, 0)?))),
+        ("cest.format", |a| {
+            let o = Fields::optional(a, 1, &["pad"])?;
+            let options = cest::FormatCestOptions { pad: o.opt("pad")? };
+            ok(cest::format_with_options(&code(a, 0)?, Some(options)))
+        }),
         ("cest.get", |a| {
             ok(cest::get(&code(a, 0)?).map(
                 |i| json!({"code": i.code, "description": i.description, "segment": i.segment}),
@@ -184,7 +220,11 @@ fn registry() -> BTreeMap<&'static str, Adapter> {
         ("cest.isValid", |a| ok(cest::is_valid(&code(a, 0)?))),
         ("cest.parse", |a| ok(cest::parse(&code(a, 0)?))),
         // cfop
-        ("cfop.format", |a| ok(cfop::format(&code(a, 0)?))),
+        ("cfop.format", |a| {
+            let o = Fields::optional(a, 1, &["pad"])?;
+            let options = cfop::FormatCfopOptions { pad: o.opt("pad")? };
+            ok(cfop::format_with_options(&code(a, 0)?, Some(options)))
+        }),
         ("cfop.get", |a| {
             ok(cfop::get(&code(a, 0)?).map(|i| entry(i.code, i.description)))
         }),
@@ -213,14 +253,25 @@ fn registry() -> BTreeMap<&'static str, Adapter> {
             ))
         }),
         // cnae
-        ("cnae.format", |a| ok(cnae::format(&code(a, 0)?))),
+        ("cnae.format", |a| {
+            let o = Fields::optional(a, 1, &["pad"])?;
+            let options = cnae::FormatCnaeOptions { pad: o.opt("pad")? };
+            ok(cnae::format_with_options(&code(a, 0)?, Some(options)))
+        }),
         ("cnae.get", |a| {
             ok(cnae::get(&code(a, 0)?).map(|i| entry(i.code, i.description)))
         }),
         ("cnae.isValid", |a| ok(cnae::is_valid(&code(a, 0)?))),
         ("cnae.parse", |a| ok(cnae::parse(&code(a, 0)?))),
         // cnh
-        ("cnh.format", |a| ok(cnh::format(&code(a, 0)?))),
+        ("cnh.format", |a| {
+            let o = Fields::optional(a, 1, &["pad", "obfuscate"])?;
+            let options = cnh::FormatCnhOptions {
+                pad: o.opt("pad")?,
+                obfuscate: o.opt("obfuscate")?,
+            };
+            ok(cnh::format_with_options(&code(a, 0)?, Some(options)))
+        }),
         ("cnh.generate", |a| {
             none(a)?;
             ok(cnh::generate())
@@ -228,11 +279,23 @@ fn registry() -> BTreeMap<&'static str, Adapter> {
         ("cnh.isValid", |a| ok(cnh::is_valid_cnh(s(a, 0)?))),
         ("cnh.parse", |a| ok(cnh::parse(&code(a, 0)?))),
         // cno
-        ("cno.format", |a| ok(cno::format(&code(a, 0)?))),
+        ("cno.format", |a| {
+            let o = Fields::optional(a, 1, &["pad"])?;
+            let options = cno::FormatCnoOptions { pad: o.opt("pad")? };
+            ok(cno::format_with_options(&code(a, 0)?, Some(options)))
+        }),
         ("cno.isValid", |a| ok(cno::is_valid(&code(a, 0)?))),
         ("cno.parse", |a| ok(cno::parse(&code(a, 0)?))),
         // cnpj
-        ("cnpj.format", |a| ok(cnpj::format_cnpj(&code(a, 0)?))),
+        ("cnpj.format", |a| {
+            let o = Fields::optional(a, 1, &["pad", "version", "obfuscate"])?;
+            let options = cnpj::FormatCnpjOptions {
+                pad: o.opt("pad")?,
+                version: o.opt_int("version")?,
+                obfuscate: o.opt("obfuscate")?,
+            };
+            ok(cnpj::format(&code(a, 0)?, Some(options)))
+        }),
         ("cnpj.generate", |a| {
             // The reference takes a bare version or `{ version?, branch? }`.
             let (branch, version) = match a.first() {
@@ -257,16 +320,33 @@ fn registry() -> BTreeMap<&'static str, Adapter> {
             let o = Fields::optional(a, 1, &["version"])?;
             ok(cnpj::is_valid(s(a, 0)?, o.opt_int("version")?))
         }),
-        ("cnpj.parse", |a| ok(cnpj::parse(&code(a, 0)?))),
+        ("cnpj.parse", |a| {
+            let o = Fields::optional(a, 1, &["version"])?;
+            let version = o.opt_int("version")?;
+            ok(cnpj::parse_with_version(&code(a, 0)?, version))
+        }),
         // cns
-        ("cns.format", |a| ok(cns::format(&code(a, 0)?))),
+        ("cns.format", |a| {
+            let o = Fields::optional(a, 1, &["pad"])?;
+            let options = cns::FormatCnsOptions { pad: o.opt("pad")? };
+            ok(cns::format_with_options(&code(a, 0)?, Some(options)))
+        }),
         ("cns.isValid", |a| ok(cns::is_valid(&code(a, 0)?))),
         ("cns.parse", |a| ok(cns::parse(&code(a, 0)?))),
         // cpf
-        ("cpf.format", |a| ok(cpf::format_cpf(&code(a, 0)?))),
+        ("cpf.format", |a| {
+            let o = Fields::optional(a, 1, &["pad", "obfuscate"])?;
+            let options = cpf::FormatCpfOptions {
+                pad: o.opt("pad")?,
+                obfuscate: o.opt("obfuscate")?,
+            };
+            ok(cpf::format(&code(a, 0)?, Some(options)))
+        }),
         ("cpf.generate", |a| {
-            none(a)?;
-            ok(cpf::generate())
+            ok(match opt_s(a, 0)? {
+                Some(state) => cpf::generate_for_state(state),
+                None => cpf::generate(),
+            })
         }),
         ("cpf.getInfo", |a| {
             ok(cpf::get_info(s(a, 0)?).map(|i| {
@@ -302,19 +382,41 @@ fn registry() -> BTreeMap<&'static str, Adapter> {
         }),
         // currency
         ("currency.convertToWords", |a| {
-            ok(currency::convert_real_to_text(n(a, 0)?))
+            ok(currency::convert_to_words(n(a, 0)?))
         }),
         ("currency.format", |a| {
-            ok(currency::format_currency(n(a, 0)?))
+            let o = Fields::optional(a, 1, &["symbol", "precision"])?;
+            let options = Some(currency::FormatCurrencyOptions {
+                symbol: o.opt("symbol")?,
+                precision: o.opt("precision")?,
+            });
+            ok(match argument(a, 0)? {
+                Value::String(text) => currency::format(text.as_str(), options),
+                _ => currency::format(n(a, 0)?, options),
+            })
         }),
-        ("currency.parse", |a| ok(currency::parse(s(a, 0)?))),
+        ("currency.parse", |a| {
+            let o = Fields::optional(a, 1, &["precision"])?;
+            let options = currency::ParseCurrencyOptions {
+                precision: o.opt("precision")?,
+            };
+            ok(currency::parse_with_options(s(a, 0)?, Some(options)))
+        }),
         // date
         ("date.addBusinessDays", |a| {
             let options = business_day_options(a, 2)?;
             ok(date_utils::add_business_days(day(a, 0)?, signed(a, 1)?, options).map(date))
         }),
         ("date.convertToWords", |a| {
-            ok(date_utils::convert_to_words(&date_text(a, 0)?))
+            let o = Fields::optional(a, 1, &["style", "weekday"])?;
+            let options = date_utils::ConvertDateToWordsOptions {
+                style: o.opt_string("style")?,
+                weekday: o.opt("weekday")?,
+            };
+            ok(date_utils::convert_to_words_with_options(
+                &date_text(a, 0)?,
+                Some(options),
+            ))
         }),
         ("date.differenceInBusinessDays", |a| {
             let options = business_day_options(a, 2)?;
@@ -395,7 +497,12 @@ fn registry() -> BTreeMap<&'static str, Adapter> {
         ("isbn.parse", |a| ok(isbn::parse(s(a, 0)?))),
         // legalNature
         ("legalNature.format", |a| {
-            ok(legal_nature::format(&code(a, 0)?))
+            let o = Fields::optional(a, 1, &["pad"])?;
+            let options = legal_nature::FormatLegalNatureOptions { pad: o.opt("pad")? };
+            ok(legal_nature::format_with_options(
+                &code(a, 0)?,
+                Some(options),
+            ))
         }),
         ("legalNature.generate", |a| {
             none(a)?;
@@ -431,7 +538,9 @@ fn registry() -> BTreeMap<&'static str, Adapter> {
         }),
         // legalProcess
         ("legalProcess.format", |a| {
-            ok(legal_process::format_legal_process(&code(a, 0)?))
+            let o = Fields::optional(a, 1, &["pad"])?;
+            let options = legal_process::FormatProcessoJuridicoOptions { pad: o.opt("pad")? };
+            ok(legal_process::format(&code(a, 0)?, Some(options)))
         }),
         ("legalProcess.generate", |a| {
             let p = Fields::optional(a, 0, &["year", "court"])?;
@@ -462,7 +571,7 @@ fn registry() -> BTreeMap<&'static str, Adapter> {
             ok(license_plate::convert_to_mercosul(s(a, 0)?))
         }),
         ("licensePlate.format", |a| {
-            ok(license_plate::format_license_plate(s(a, 0)?))
+            ok(license_plate::format(s(a, 0)?))
         }),
         ("licensePlate.generate", |a| {
             ok(license_plate::generate(opt_s(a, 0)?))
@@ -499,18 +608,30 @@ fn registry() -> BTreeMap<&'static str, Adapter> {
             )
         }),
         // nbs
-        ("nbs.format", |a| ok(nbs::format(&code(a, 0)?))),
+        ("nbs.format", |a| {
+            let o = Fields::optional(a, 1, &["pad"])?;
+            let options = nbs::FormatNbsOptions { pad: o.opt("pad")? };
+            ok(nbs::format_with_options(&code(a, 0)?, Some(options)))
+        }),
         ("nbs.get", |a| {
             ok(nbs::get(&code(a, 0)?).map(|i| entry(i.code, i.description)))
         }),
         ("nbs.isValid", |a| ok(nbs::is_valid(&code(a, 0)?))),
         ("nbs.parse", |a| ok(nbs::parse(&code(a, 0)?))),
         // ncm
-        ("ncm.format", |a| ok(ncm::format(&code(a, 0)?))),
+        ("ncm.format", |a| {
+            let o = Fields::optional(a, 1, &["pad"])?;
+            let options = ncm::FormatNcmOptions { pad: o.opt("pad")? };
+            ok(ncm::format_with_options(&code(a, 0)?, Some(options)))
+        }),
         ("ncm.isValid", |a| ok(ncm::is_valid(&code(a, 0)?))),
         ("ncm.parse", |a| ok(ncm::parse(&code(a, 0)?))),
         // nfeKey
-        ("nfeKey.format", |a| ok(nfe_key::format(s(a, 0)?))),
+        ("nfeKey.format", |a| {
+            let o = Fields::optional(a, 1, &["pad"])?;
+            let options = nfe_key::FormatNfeKeyOptions { pad: o.opt("pad")? };
+            ok(nfe_key::format_with_options(s(a, 0)?, Some(options)))
+        }),
         ("nfeKey.getInfo", |a| {
             ok(nfe_key::get_info(s(a, 0)?).map(|i| {
                 json!({
@@ -553,7 +674,14 @@ fn registry() -> BTreeMap<&'static str, Adapter> {
         ("passport.isValid", |a| ok(passport::is_valid(s(a, 0)?))),
         ("passport.parse", |a| ok(passport::parse(s(a, 0)?))),
         // phone
-        ("phone.format", |a| ok(phone::format_phone(&code(a, 0)?))),
+        ("phone.format", |a| {
+            let o = Fields::optional(a, 1, &["mask", "obfuscate"])?;
+            let options = phone::FormatPhoneOptions {
+                mask: o.opt_string("mask")?,
+                obfuscate: o.opt("obfuscate")?,
+            };
+            ok(phone::format(&code(a, 0)?, Some(options)))
+        }),
         ("phone.generate", |a| ok(phone::generate(opt_s(a, 0)?))),
         ("phone.isValid", |a| {
             let o = Fields::optional(a, 1, &["version", "accept"])?;
@@ -585,7 +713,14 @@ fn registry() -> BTreeMap<&'static str, Adapter> {
             ok(phone::remove_international_dialing_code(s(a, 0)?))
         }),
         // pis
-        ("pis.format", |a| ok(pis::format_pis(&code(a, 0)?))),
+        ("pis.format", |a| {
+            let o = Fields::optional(a, 1, &["pad", "obfuscate"])?;
+            let options = pis::FormatPisOptions {
+                pad: o.opt("pad")?,
+                obfuscate: o.opt("obfuscate")?,
+            };
+            ok(pis::format(&code(a, 0)?, Some(options)))
+        }),
         ("pis.generate", |a| {
             none(a)?;
             ok(pis::generate())
@@ -667,7 +802,7 @@ fn registry() -> BTreeMap<&'static str, Adapter> {
         }),
         // state
         ("state.getByIbgeCode", |a| {
-            ok(state::get_by_ibge_code(int(a, 0)?).map(state_json))
+            ok(state::get_by_ibge_code_str(&code(a, 0)?).map(state_json))
         }),
         ("state.getCapital", |a| {
             ok(state::get_capital(s(a, 0)?).map(municipality_json))
@@ -694,7 +829,11 @@ fn registry() -> BTreeMap<&'static str, Adapter> {
             list(state::list_by_region(s(a, 0)?), state_json)
         }),
         // suframa
-        ("suframa.format", |a| ok(suframa::format(&code(a, 0)?))),
+        ("suframa.format", |a| {
+            let o = Fields::optional(a, 1, &["pad"])?;
+            let options = suframa::FormatSuframaOptions { pad: o.opt("pad")? };
+            ok(suframa::format_with_options(&code(a, 0)?, Some(options)))
+        }),
         ("suframa.generate", |a| {
             none(a)?;
             ok(suframa::generate())
@@ -714,10 +853,21 @@ fn registry() -> BTreeMap<&'static str, Adapter> {
         }),
         ("text.removeAccents", |a| ok(text::remove_accents(s(a, 0)?))),
         // vin
-        ("vin.isValid", |a| ok(vin::is_valid(s(a, 0)?))),
+        ("vin.isValid", |a| {
+            let o = Fields::optional(a, 1, &["checkDigit"])?;
+            let options = vin::IsValidVinOptions {
+                check_digit: o.opt("checkDigit")?,
+            };
+            ok(vin::is_valid_with_options(s(a, 0)?, Some(options)))
+        }),
         // voterId
         ("voterId.format", |a| {
-            ok(voter_id::format_voter_id(&code(a, 0)?))
+            let o = Fields::optional(a, 1, &["pad", "obfuscate"])?;
+            let options = voter_id::FormatVoterIdOptions {
+                pad: o.opt("pad")?,
+                obfuscate: o.opt("obfuscate")?,
+            };
+            ok(voter_id::format(&code(a, 0)?, Some(options)))
         }),
         ("voterId.generate", |a| ok(voter_id::generate(opt_s(a, 0)?))),
         ("voterId.getInfo", |a| {

@@ -5,6 +5,8 @@
 //! kept the same 12-digit numbering and check-digit algorithm (see the
 //! [`crate::cno`] module).
 
+use crate::mask;
+
 /// Applies a grouped mask to a digit string, as far as the digits go.
 ///
 /// `group_sizes.len()` must be `separators.len() + 1`.
@@ -75,6 +77,29 @@ pub(crate) fn checksum(base: &str) -> u32 {
 pub fn format(value: &str) -> String {
     let digits: String = value.chars().filter(|c| c.is_ascii_digit()).collect();
     apply_grouped_mask(&digits, &[2, 3, 5, 2], &[".", ".", "/"])
+}
+
+/// Options of [`format_with_options`].
+#[derive(Debug, Clone, Default)]
+pub struct FormatCeiOptions {
+    /// Completes the value with zeros on the left. Default: `false`.
+    pub pad: Option<bool>,
+}
+
+/// Formats a CEI number like [`format()`], with options.
+///
+/// # Examples
+///
+/// ```
+/// use brazilian_utils::cei::{format_with_options, FormatCeiOptions};
+///
+/// let options = FormatCeiOptions { pad: Some(true) };
+/// assert_eq!(format_with_options("297118187", Some(options)), "00.029.71181/87");
+/// assert_eq!(format_with_options("", None), "");
+/// ```
+pub fn format_with_options(value: &str, options: Option<FormatCeiOptions>) -> String {
+    let pad = options.and_then(|o| o.pad).unwrap_or(false);
+    mask::apply(&mask::only_digits(value), "00.000.00000/00", pad)
 }
 
 /// Validates a CEI number: 12 digits, 11 base digits and one check digit.
@@ -178,5 +203,21 @@ mod tests {
         assert_eq!(parse("27.?ABC729.71181/87abc"), "277297118187");
         assert_eq!(parse(""), "");
         assert_eq!(parse("277297118187999"), "277297118187");
+    }
+
+    #[test]
+    fn test_format_with_options() {
+        let pad = |pad| Some(FormatCeiOptions { pad: Some(pad) });
+        assert_eq!(
+            format_with_options("297118187", pad(true)),
+            "00.029.71181/87"
+        );
+        assert_eq!(
+            format_with_options("297118187", pad(false)),
+            format("297118187")
+        );
+        assert_eq!(format_with_options("297118187", None), format("297118187"));
+        assert_eq!(format_with_options("", pad(true)), "");
+        assert_eq!(format_with_options("abc", pad(true)), "");
     }
 }

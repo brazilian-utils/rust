@@ -67,6 +67,22 @@ pub fn get_by_ibge_code(code: u32) -> Option<State> {
     entries().iter().find(|s| s.ibge_code == code).cloned()
 }
 
+/// Like [`get_by_ibge_code`], for a code written as text; only its digits
+/// count.
+///
+/// # Examples
+///
+/// ```
+/// use brazilian_utils::state::get_by_ibge_code_str;
+///
+/// assert_eq!(get_by_ibge_code_str("35").unwrap().code, "SP");
+/// assert_eq!(get_by_ibge_code_str("abc"), None);
+/// ```
+pub fn get_by_ibge_code_str(code: &str) -> Option<State> {
+    let digits: String = code.chars().filter(|c| c.is_ascii_digit()).collect();
+    get_by_ibge_code(digits.parse().ok()?)
+}
+
 /// Returns the two-letter code (sigla) of a state from its full name.
 ///
 /// The match ignores accents, case and surrounding whitespace; internal
@@ -417,5 +433,14 @@ mod tests {
                 .sum::<usize>(),
             27
         );
+    }
+
+    #[test]
+    fn test_get_by_ibge_code_str() {
+        assert_eq!(get_by_ibge_code_str("35"), get_by_ibge_code(35));
+        assert_eq!(get_by_ibge_code_str(" 53 "), get_by_ibge_code(53));
+        for value in ["", "abc", "99", "99999999999999999999"] {
+            assert_eq!(get_by_ibge_code_str(value), None, "{}", value);
+        }
     }
 }

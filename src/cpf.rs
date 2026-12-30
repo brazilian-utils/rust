@@ -1,3 +1,4 @@
+use crate::mask;
 use rand::Rng;
 use regex::Regex;
 use std::sync::OnceLock;
@@ -52,6 +53,8 @@ pub fn remove_symbols(dirty: &str) -> String {
 /// This function takes a numbers-only CPF string as input and adds standard
 /// formatting visual aid symbols for display.
 ///
+/// See [`format()`] to format without validating, or with options.
+///
 /// # Arguments
 ///
 /// * `cpf` - A numbers-only CPF string.
@@ -81,6 +84,49 @@ pub fn format_cpf(cpf: &str) -> Option<String> {
         &cpf[6..9],
         &cpf[9..11]
     ))
+}
+
+/// Options of [`format()`].
+#[derive(Debug, Clone, Default)]
+pub struct FormatCpfOptions {
+    /// Completes the value with zeros on the left. Default: `false`.
+    pub pad: Option<bool>,
+    /// Hides the first three digits and the check digits. Default: `false`.
+    pub obfuscate: Option<bool>,
+}
+
+/// Formats a CPF with the mask `000.000.000-00`, as far as the digits go.
+///
+/// Only the structure changes: unlike [`format_cpf`], it does not validate the
+/// value (use [`is_valid`]).
+///
+/// # Examples
+///
+/// ```
+/// use brazilian_utils::cpf::{format, FormatCpfOptions};
+///
+/// assert_eq!(format("82178537464", None), "821.785.374-64");
+/// assert_eq!(format("8537464", None), "853.746.4");
+/// assert_eq!(format("", None), "");
+///
+/// let options = FormatCpfOptions { pad: Some(true), ..Default::default() };
+/// assert_eq!(format("8537464", Some(options)), "000.085.374-64");
+///
+/// let options = FormatCpfOptions { obfuscate: Some(true), ..Default::default() };
+/// assert_eq!(format("82178537464", Some(options)), "***.785.374-**");
+/// ```
+pub fn format(value: &str, options: Option<FormatCpfOptions>) -> String {
+    let options = options.unwrap_or_default();
+    let pattern = if options.obfuscate.unwrap_or(false) {
+        "***.000.000-**"
+    } else {
+        "000.000.000-00"
+    };
+    mask::apply(
+        &mask::only_digits(value),
+        pattern,
+        options.pad.unwrap_or(false),
+    )
 }
 
 /// Removes CPF formatting and keeps only digits, capped to 11 digits.
@@ -193,6 +239,38 @@ pub fn generate() -> String {
     let base = format!("{:09}", rng.gen_range(1..=999999999));
     let checksum = compute_checksum(&base);
     format!("{}{}", base, checksum)
+}
+
+/// Generates a random valid CPF whose ninth digit is the fiscal region of a
+/// state.
+///
+/// The state code ignores case and surrounding spaces. A code that is not of a
+/// state gives a CPF of any region, as [`generate`] does.
+///
+/// # Examples
+///
+/// ```
+/// use brazilian_utils::cpf::{generate_for_state, is_valid};
+///
+/// let cpf = generate_for_state("SP");
+/// assert!(is_valid(&cpf));
+/// assert_eq!(&cpf[8..9], "8");
+/// ```
+pub fn generate_for_state(state_code: &str) -> String {
+    let state_code = state_code.trim().to_uppercase();
+    let region = FISCAL_REGION_STATES
+        .iter()
+        .position(|states| states.contains(&state_code.as_str()));
+    let mut rng = rand::thread_rng();
+
+    loop {
+        let region = region.unwrap_or_else(|| rng.gen_range(0..=9));
+        let base = format!("{:08}{}", rng.gen_range(0..=99_999_999), region);
+        let cpf = format!("{}{}", base, compute_checksum(&base));
+        if is_valid(&cpf) {
+            return cpf;
+        }
+    }
 }
 
 /// Compute the given position checksum digit for a CPF.
@@ -730,5 +808,44 @@ mod tests {
         }
         let states: usize = FISCAL_REGION_STATES.iter().map(|s| s.len()).sum();
         assert_eq!(states, 27);
+    }
+
+    #[test]
+    fn test_format() {
+        assert_eq!(format("82178537464", None), "821.785.374-64");
+        assert_eq!(format("821.785.374-64", None), "821.785.374-64");
+        assert_eq!(format("8217853746499", None), "821.785.374-64");
+        assert_eq!(format("8537464", None), "853.746.4");
+        assert_eq!(format("", None), "");
+        assert_eq!(format("abc", None), "");
+
+        let pad = || {
+            Some(FormatCpfOptions {
+                pad: Some(true),
+                ..Default::default()
+            })
+        };
+        assert_eq!(format("8537464", pad()), "000.085.374-64");
+        assert_eq!(format("", pad()), "");
+
+        let hidden = Some(FormatCpfOptions {
+            obfuscate: Some(true),
+            ..Default::default()
+        });
+        assert_eq!(format("82178537464", hidden), "***.785.374-**");
+    }
+
+    #[test]
+    fn test_generate_for_state() {
+        for (region, states) in FISCAL_REGION_STATES.iter().enumerate() {
+            for state in *states {
+                let cpf = generate_for_state(state);
+                assert!(is_valid(&cpf), "{}", cpf);
+                assert_eq!(cpf[8..9], region.to_string());
+            }
+        }
+        assert_eq!(&generate_for_state(" sp ")[8..9], "8");
+        assert!(is_valid(&generate_for_state("XX")));
+        assert!(is_valid(&generate_for_state("")));
     }
 }

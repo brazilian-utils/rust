@@ -110,7 +110,10 @@ pub fn is_valid(value: &str) -> bool {
         return false;
     }
 
-    let crc_str = &value[value.len() - 4..];
+    let crc_str = match value.get(value.len() - 4..) {
+        Some(crc_str) => crc_str,
+        None => return false, // in the middle of a non-ASCII character
+    };
     if crc_str.len() != 4 || !crc_str.chars().all(|c| c.is_ascii_hexdigit()) {
         return false;
     }
@@ -118,7 +121,7 @@ pub fn is_valid(value: &str) -> bool {
     // Object 63 is "6304" + the 4 hex digits; the CRC covers everything up
     // to and including "6304".
     let crc_field_start = match value.rfind("6304") {
-        Some(idx) if idx == value.len() - 8 => idx,
+        Some(idx) if idx + 8 == value.len() => idx,
         _ => return false,
     };
 
@@ -422,5 +425,13 @@ mod tests {
             }),
             None
         );
+    }
+
+    #[test]
+    fn test_malformed_ending_does_not_panic() {
+        for value in ["6304", "é123", "ééé", "0006304", "00020163041D3é"] {
+            assert!(!is_valid(value), "{}", value);
+            assert_eq!(get_info(value), None);
+        }
     }
 }
