@@ -4,7 +4,7 @@
 use crate::dataset::{descriptions, Dataset};
 use crate::markup::{collapse, decode_entities, regex, to_text};
 use crate::sheet::{read_sheets, Rows};
-use crate::source::Source;
+use crate::source::{Portal, Source};
 use crate::Result;
 use reqwest::Url;
 use serde_json::{json, Map, Value};
@@ -12,8 +12,14 @@ use std::collections::{BTreeMap, HashMap};
 
 const PORTAL: &str = "https://www.nfe.fazenda.gov.br/portal/";
 
-/// Without this cookie the portal answers with a redirect that only sets it.
-const COOKIE: &str = "AspxAutoDetectCookieSupport=1";
+const REQUEST: Portal = Portal {
+    // Without this cookie the portal answers with a redirect that only sets it.
+    cookie: "AspxAutoDetectCookieSupport=1",
+    // The certificate of the portal is issued under the Let's Encrypt "ISRG Root YR", which most
+    // systems do not have yet. This is its copy signed by the "ISRG Root X1", which they do have:
+    // https://letsencrypt.org/certificates/
+    root: Some(include_bytes!("../data/isrg-root-yr-by-x1.pem")),
+};
 
 /// "Documentos" > "Diversos", which lists every version of the table.
 const TABLES_FILE: &str = "diversos.html";
@@ -188,7 +194,7 @@ fn class_trib_data(classifications: &BTreeMap<String, (String, String)>) -> Valu
 }
 
 pub fn generate(source: &Source) -> Result<Vec<Dataset>> {
-    let read = |file: &str, url: &str| source.read_with_cookie(file, url, COOKIE);
+    let read = |file: &str, url: &str| source.read_from(file, url, &REQUEST);
     let page = |file: &str, path: &str| -> Result<String> {
         Ok(String::from_utf8_lossy(&read(file, &format!("{PORTAL}{path}"))?).into_owned())
     };
@@ -268,6 +274,11 @@ mod tests {
             .collect();
 
         parse(&sheets, TODAY)
+    }
+
+    #[test]
+    fn test_portal_root_is_a_certificate() {
+        assert!(reqwest::Certificate::from_pem(REQUEST.root.unwrap()).is_ok());
     }
 
     #[test]

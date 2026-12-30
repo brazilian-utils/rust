@@ -8,6 +8,14 @@ use std::time::Duration;
 
 const ATTEMPTS: u64 = 3;
 
+/// What a portal needs in a request.
+#[derive(Default)]
+pub struct Portal {
+    pub cookie: &'static str,
+    /// A PEM certificate to trust besides the ones of the system.
+    pub root: Option<&'static [u8]>,
+}
+
 pub enum Source {
     Official,
     Folder(PathBuf),
@@ -16,33 +24,37 @@ pub enum Source {
 impl Source {
     /// Reads `url`, or `file` when the source is a folder.
     pub fn read(&self, file: &str, url: &str) -> Result<Vec<u8>> {
-        self.read_with_cookie(file, url, "")
+        self.read_from(file, url, &Portal::default())
     }
 
-    /// The same as `read`, for a portal that only answers a request that has `cookie`.
-    pub fn read_with_cookie(&self, file: &str, url: &str, cookie: &str) -> Result<Vec<u8>> {
+    /// The same as `read`, for a portal that needs more than a plain request.
+    pub fn read_from(&self, file: &str, url: &str, portal: &Portal) -> Result<Vec<u8>> {
         match self {
             Source::Folder(folder) => {
                 let path = folder.join(file);
                 std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()).into())
             }
-            Source::Official => download(url, cookie),
+            Source::Official => download(url, portal),
         }
     }
 }
 
 /// Downloads `url`, retrying the failures the government portals have while they are busy.
-fn download(url: &str, cookie: &str) -> Result<Vec<u8>> {
-    let client = reqwest::blocking::Client::builder()
-        .timeout(Duration::from_secs(60))
-        .build()?;
+fn download(url: &str, portal: &Portal) -> Result<Vec<u8>> {
+    let mut client = reqwest::blocking::Client::builder().timeout(Duration::from_secs(60));
+
+    if let Some(root) = portal.root {
+        client = client.add_root_certificate(reqwest::Certificate::from_pem(root)?);
+    }
+
+    let client = client.build()?;
     let mut attempt = 1;
 
     loop {
         let mut request = client.get(url);
 
-        if !cookie.is_empty() {
-            request = request.header("Cookie", cookie);
+        if !portal.cookie.is_empty() {
+            request = request.header("Cookie", portal.cookie);
         }
 
         let error = match request.send() {

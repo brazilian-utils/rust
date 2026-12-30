@@ -109,14 +109,17 @@ fn registry() -> BTreeMap<&'static str, Adapter> {
             ok(boleto::generate_with_params(Some(params)))
         }),
         ("boleto.getInfo", |a| {
-            ok(boleto::get_info(s(a, 0)?, None).map(|i| {
-                json!({
-                    "amount": i.amount, "expirationDate": i.expiration_date.map(date),
-                    "bankCode": i.bank_code, "ispb": i.ispb, "type": i.boleto_type,
-                    "segment": i.segment, "value": i.value,
-                    "hasEffectiveValue": i.has_effective_value,
-                })
-            }))
+            let o = Fields::optional(a, 1, &["referenceDate"])?;
+            ok(
+                boleto::get_info(s(a, 0)?, o.opt_date("referenceDate")?).map(|i| {
+                    json!({
+                        "amount": i.amount, "expirationDate": i.expiration_date.map(date),
+                        "bankCode": i.bank_code, "ispb": i.ispb, "type": i.boleto_type,
+                        "segment": i.segment, "value": i.value,
+                        "hasEffectiveValue": i.has_effective_value,
+                    })
+                }),
+            )
         }),
         ("boleto.isValid", |a| ok(boleto::is_valid(s(a, 0)?))),
         ("boleto.parse", |a| ok(boleto::parse(&code(a, 0)?))),

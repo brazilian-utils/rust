@@ -2,11 +2,10 @@
 //! Nacional NFS-e.
 
 use crate::dataset::{descriptions, Dataset};
-use crate::markup::{collapse, decode_entities, regex};
+use crate::markup::{collapse, regex};
 use crate::sheet::{read_sheets, Rows};
 use crate::source::Source;
 use crate::Result;
-use reqwest::Url;
 use serde_json::Map;
 use std::collections::BTreeMap;
 
@@ -27,14 +26,22 @@ const HEADER: [&str; 5] = [
 /// Item 99 is an addition of the national list: the law ends at item 40.
 const LAST_LAW_ITEM: u32 = 40;
 
-/// The address of the ANEXO B, whose file name has its version and date.
-fn find_workbook(page: &str) -> Result<Url> {
-    let link = regex(r#"(?i)href="([^"]*anexo_b-nbs2-lista_servico_nacional[^"]*\.xlsx)""#);
-    let href = link
-        .captures(page)
-        .ok_or("the NFS-e documentation page has no link to the ANEXO B")?;
+/// What the portal adds to the address of a file to serve it instead of a page about it.
+const DOWNLOAD_SUFFIX: &str = "/@@download/file";
 
-    Ok(Url::parse(PAGE_URL)?.join(&decode_entities(&href[1]))?)
+/// The address and the file name of the newest ANEXO B. The name has its version and date, so the
+/// last one in order is the newest. The page has its content as JSON inside a script, with every
+/// slash written as `\u002F`.
+fn find_workbook(page: &str) -> Result<(String, String)> {
+    let address = regex(
+        r#"(?i)https://www\.gov\.br/nfse/[^"\\\s]*/(anexo[-_]b-nbs2-lista[-_]servico[-_]nacional[^"\\\s/]*\.xlsx)"#,
+    );
+
+    address
+        .captures_iter(&page.replace(r"\u002F", "/"))
+        .map(|found| (found[0].to_string(), found[1].to_string()))
+        .max_by(|(_, a), (_, b)| a.cmp(b))
+        .ok_or_else(|| "the NFS-e documentation page has no link to the ANEXO B".into())
 }
 
 /// Reads the subitems of the law. The sheet has three levels: the item (`SUBITEM` 0), the subitem
@@ -75,14 +82,13 @@ fn parse(rows: &Rows) -> Result<BTreeMap<String, String>> {
 
 pub fn generate(source: &Source) -> Result<Vec<Dataset>> {
     let page = source.read(PAGE_FILE, PAGE_URL)?;
-    let url = find_workbook(&String::from_utf8_lossy(&page))?;
-    let workbook = source.read(WORKBOOK_FILE, url.as_str())?;
+    let (url, name) = find_workbook(&String::from_utf8_lossy(&page))?;
+    let workbook = source.read(WORKBOOK_FILE, &format!("{url}{DOWNLOAD_SUFFIX}"))?;
     let (_, rows) = read_sheets(&workbook)?
         .into_iter()
         .find(|(name, _)| name == SHEET)
         .ok_or_else(|| format!("the ANEXO B has no sheet named {SHEET}"))?;
     let table = parse(&rows)?;
-    let name = url.path().rsplit('/').next().unwrap_or_default();
 
     Ok(vec![Dataset {
         file: "serviceItems.json",
@@ -106,14 +112,19 @@ mod tests {
 
     #[test]
     fn test_find_workbook() {
-        let page = r#"<a href="/x/leia-me.pdf">a</a>
-            <a class="l" href="/nfse/doc/ANEXO_B-NBS2-Lista_Servico_Nacional-v1&amp;2.xlsx">b</a>"#;
+        let page = r#"<script>{"a":"https:\u002F\u002Fwww.gov.br\u002Fnfse\u002Fdoc\u002Fleia-me.pdf",
+            "b":"https:\u002F\u002Fwww.gov.br\u002Fnfse\u002Fdoc\u002Fanexo-b-nbs2-lista-servico-nacional-snnfse-v1.01-20260122.xlsx",
+            "c":"https:\u002F\u002Fwww.gov.br\u002Fnfse\u002Fdoc\u002Fanexo-b-nbs2-lista-servico-nacional-snnfse-v1.00-20251210.xlsx"}</script>"#;
+        let name = "anexo-b-nbs2-lista-servico-nacional-snnfse-v1.01-20260122.xlsx";
 
         assert_eq!(
-            find_workbook(page).unwrap().as_str(),
-            "https://www.gov.br/nfse/doc/ANEXO_B-NBS2-Lista_Servico_Nacional-v1&2.xlsx"
+            find_workbook(page).unwrap(),
+            (
+                format!("https://www.gov.br/nfse/doc/{name}"),
+                name.to_string()
+            )
         );
-        assert!(find_workbook("<a href=\"anexo_a.xlsx\">").is_err());
+        assert!(find_workbook("https://www.gov.br/nfse/doc/anexo_a.xlsx").is_err());
     }
 
     #[test]
