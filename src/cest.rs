@@ -301,7 +301,7 @@ mod tests {
 
     #[test]
     fn test_every_code_of_the_table_is_valid() {
-        let (count, length) = (1040, 7);
+        let (count, length) = (1043, 7);
         assert_eq!(table().len(), count);
         for code in table().keys() {
             assert_eq!(code.len(), length, "{code}");

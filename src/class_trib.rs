@@ -152,8 +152,8 @@ mod tests {
             ("1", Some(ClassTrib { code: "000001".to_string(), cst: "000".to_string(), name: "Situações tributadas integralmente pelo IBS e CBS.".to_string(), description: "Situações tributadas integralmente pelo IBS e CBS.".to_string() })),
             (" 000001 ", Some(ClassTrib { code: "000001".to_string(), cst: "000".to_string(), name: "Situações tributadas integralmente pelo IBS e CBS.".to_string(), description: "Situações tributadas integralmente pelo IBS e CBS.".to_string() })),
             ("10002", Some(ClassTrib { code: "010002".to_string(), cst: "010".to_string(), name: "Operações do serviço financeiro".to_string(), description: "Operações do serviço financeiro".to_string() })),
-            ("620007", Some(ClassTrib { code: "620007".to_string(), cst: "620".to_string(), name: "Perecimento, deteriorização, roubo, furto ou extravio no regime monofásico".to_string(), description: "Perecimento, deteriorização, roubo, furto ou extravio no regime monofásico sem estorno de crédito, observado o art. 47 da Lei Complementar nº 214, de 2025.".to_string() })),
-            ("830001", Some(ClassTrib { code: "830001".to_string(), cst: "830".to_string(), name: "Documento com exclusão da BC da CBS e do IBS de energia elétrica fornecida pela distribuidora à UC".to_string(), description: "Documento com exclusão da base de cálculo da CBS e do IBS refrente à energia elétrica fornecida pela distribuidora à unidade consumidora, conforme Art 28, parágrafos 3° e 4°.".to_string() })),
+            ("620007", Some(ClassTrib { code: "620007".to_string(), cst: "620".to_string(), name: "Perecimento, deterioração, roubo, furto ou extravio no regime monofásico".to_string(), description: "Perecimento, deterioração, roubo, furto ou extravio no regime monofásico sem estorno de crédito, observado o art. 47 da Lei Complementar nº 214, de 2025.".to_string() })),
+            ("830001", Some(ClassTrib { code: "830001".to_string(), cst: "830".to_string(), name: "Documento com exclusão da BC da CBS e do IBS de energia elétrica fornecida pela distribuidora à UC".to_string(), description: "Documento com exclusão da base de cálculo da CBS e do IBS referente à energia elétrica fornecida pela distribuidora à unidade consumidora, conforme Art. 28, parágrafos 3° e 4°.".to_string() })),
             ("220001", None),
             ("220002", None),
             ("220003", None),
@@ -173,7 +173,7 @@ mod tests {
 
     #[test]
     fn test_every_code_of_the_table_is_valid() {
-        let (count, length) = (161, 6);
+        let (count, length) = (179, 6);
         assert_eq!(table().len(), count);
         for code in table().keys() {
             assert_eq!(code.len(), length, "{code}");
