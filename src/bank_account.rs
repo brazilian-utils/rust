@@ -297,6 +297,13 @@ mod tests {
     }
 
     #[test]
+    fn test_digit_outside_ascii() {
+        for digit in ["á", "٣", "ç1", "1é", "😀"] {
+            assert!(!check("001", "5725", "01055025", digit), "{digit:?}");
+        }
+    }
+
+    #[test]
     fn test_bank_code() {
         assert!(!check("999", "2545", "02366", "1"));
         assert!(!check("1", "2545", "02366", "1"));
