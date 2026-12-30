@@ -1,5 +1,6 @@
 //! VIN (Vehicle Identification Number / chassi) utilities.
 
+use crate::mask;
 /// Transliterates a VIN character to its check-digit value, per the North
 /// American (NHTSA) rule. Returns `None` for `I`, `O`, `Q` or any other
 /// non-VIN character.
@@ -88,7 +89,7 @@ pub struct IsValidVinOptions {
 /// assert!(is_valid_with_options("1HGCM82633A004352", check_digit()));
 /// ```
 pub fn is_valid_with_options(value: &str, options: Option<IsValidVinOptions>) -> bool {
-    let vin: Vec<char> = value.trim().to_ascii_uppercase().chars().collect();
+    let vin: Vec<char> = mask::trim(value).to_ascii_uppercase().chars().collect();
     if vin.len() != WEIGHTS.len() || vin.iter().all(|c| *c == vin[0]) {
         return false;
     }

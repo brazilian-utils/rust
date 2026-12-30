@@ -2,9 +2,8 @@
 //!
 //! Covers the 50-character access key of the national NFS-e. The 44-digit key
 //! of the NF-e and the other DF-e is in the `nfe_key` module.
-use regex::Regex;
-use std::sync::OnceLock;
 
+use crate::mask;
 use crate::{cnpj, cpf, state};
 
 const NFSE_KEY_LENGTH: usize = 50;
@@ -34,25 +33,20 @@ pub struct NfseKeyInfo {
 /// Reads a key into its bare 50 characters, in upper case. Accepts the `NFS`
 /// prefix of the XML `Id` and any run of separators between the fields.
 fn normalize(value: &str) -> Option<String> {
-    static FORMAT: OnceLock<Regex> = OnceLock::new();
-    let format = FORMAT.get_or_init(|| {
-        Regex::new(concat!(
-            r"^(?:NFS)?([0-9]{7})[\s.\-/]*([0-9])[\s.\-/]*([0-9])[\s.\-/]*([0-9A-Z]{14})",
-            r"[\s.\-/]*([0-9]{13})[\s.\-/]*([0-9]{4})[\s.\-/]*([0-9]{9})[\s.\-/]*([0-9])$"
-        ))
-        .expect("Invalid NFS-e key regex")
-    });
+    let value = mask::trim(value);
+    let key = match value.get(..3) {
+        Some(prefix) if prefix.eq_ignore_ascii_case("NFS") => &value[3..],
+        _ => value,
+    };
+    if !key.starts_with(|c: char| c.is_ascii_digit()) {
+        return None;
+    }
 
-    let upper = value.trim().to_ascii_uppercase();
-    let captures = format.captures(&upper)?;
-    Some(
-        captures
-            .iter()
-            .skip(1)
-            .flatten()
-            .map(|m| m.as_str())
-            .collect(),
-    )
+    // Only the tax ID, after the first 9 digits, may have letters.
+    mask::groups(key, &[7, 1, 1, 14, 13, 4, 9, 1]).filter(|key| {
+        let is_number = |part: &str| part.bytes().all(|b| b.is_ascii_digit());
+        is_number(&key[..9]) && is_number(&key[23..])
+    })
 }
 
 /// Computes the modulus 11 check digit of the first 49 characters (weights
@@ -180,6 +174,16 @@ pub fn get_info(value: &str) -> Option<NfseKeyInfo> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_normalize_letters() {
+        let key = format!("{}{}{}", "1".repeat(9), "A".repeat(14), "2".repeat(27));
+        assert_eq!(normalize(&key).as_deref(), Some(key.as_str()));
+        assert_eq!(normalize(&format!("nfs{key}")), Some(key.clone()));
+        assert_eq!(normalize(&format!("NFS {key}")), None);
+        assert_eq!(normalize(&format!("A{}", &key[1..])), None);
+        assert_eq!(normalize(&format!("{}A", &key[..49])), None);
+    }
 
     #[test]
     fn test_is_valid_contract_cases() {

@@ -5,7 +5,6 @@
 //! complete codes are included (chapter, position and subposition headings are
 //! not in the table).
 use crate::mask;
-use regex::Regex;
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::sync::OnceLock;
@@ -40,14 +39,7 @@ fn table() -> &'static HashMap<String, String> {
 /// any run of separators between the groups, or none. Nothing is padded, since
 /// every NBS code starts with 1.
 fn normalize(value: &str) -> Option<String> {
-    static FORMAT: OnceLock<Regex> = OnceLock::new();
-    let format = FORMAT.get_or_init(|| {
-        Regex::new(r"^[0-9][\s.\-/]*[0-9]{4}[\s.\-/]*[0-9]{2}[\s.\-/]*[0-9]{2}$")
-            .expect("Invalid NBS regex")
-    });
-
-    let trimmed = value.trim();
-    format.is_match(trimmed).then(|| parse(trimmed))
+    mask::digit_groups(value, &[1, 4, 2, 2])
 }
 
 fn apply_grouped_mask(digits: &str, group_sizes: &[usize], separators: &[&str]) -> String {

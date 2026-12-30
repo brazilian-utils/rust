@@ -2,8 +2,6 @@
 //! Zona Franca de Manaus) utilities.
 use crate::mask;
 use rand::Rng;
-use regex::Regex;
-use std::sync::OnceLock;
 
 const SUFRAMA_LENGTH: usize = 9;
 
@@ -115,16 +113,12 @@ pub fn format_with_options(value: &str, options: Option<FormatSuframaOptions>) -
 /// assert!(!is_valid("123456780"));
 /// ```
 pub fn is_valid(value: &str) -> bool {
-    static FORMAT: OnceLock<Regex> = OnceLock::new();
-    let format = FORMAT.get_or_init(|| {
-        Regex::new(r"^[0-9]{1,2}[\s.\-/]*[0-9]{4}[\s.\-/]*[0-9]{2}[\s.\-/]*[0-9]$")
-            .expect("Invalid SUFRAMA regex")
-    });
-    if !format.is_match(value.trim()) {
-        return false;
-    }
-
-    let digits = format!("{:0>width$}", parse(value), width = SUFRAMA_LENGTH);
+    let digits = mask::digit_groups(value, &[2, 4, 2, 1])
+        .or_else(|| mask::digit_groups(value, &[1, 4, 2, 1]));
+    let digits = match digits {
+        Some(digits) => format!("{digits:0>SUFRAMA_LENGTH$}"),
+        None => return false,
+    };
     let (base, check_digit) = digits.split_at(SUFRAMA_LENGTH - 1);
     !digits.starts_with("00") && compute_check_digit(base).to_string() == check_digit
 }

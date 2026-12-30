@@ -47,7 +47,7 @@ pub(crate) fn is_repeated(value: &str) -> bool {
 /// The digits of a value written with separators between them, never at the ends.
 /// White space may surround the value.
 pub(crate) fn separated_digits(value: &str) -> Option<String> {
-    let value = value.trim_matches(is_space);
+    let value = trim(value);
     let is_edge = |c: Option<char>| c.is_some_and(|c| c.is_ascii_digit());
     let is_written = is_edge(value.chars().next())
         && is_edge(value.chars().next_back())
@@ -69,7 +69,7 @@ pub(crate) fn groups(value: &str, sizes: &[usize]) -> Option<String> {
     let mut read = String::new();
     let mut after_separator = false;
 
-    for c in value.trim_matches(is_space).chars() {
+    for c in trim(value).chars() {
         if is_separator(c) {
             if read.len() != end {
                 return None;
@@ -96,17 +96,20 @@ pub(crate) fn digit_groups(value: &str, sizes: &[usize]) -> Option<String> {
     groups(value, sizes).filter(|read| read.bytes().all(|b| b.is_ascii_digit()))
 }
 
+/// Reads a value written as bare digits and completes it with zeros on the left.
+pub(crate) fn bare_digits(value: &str, length: usize) -> Option<String> {
+    let value = trim(value);
+    let is_bare = !value.is_empty() && value.bytes().all(|b| b.is_ascii_digit());
+    is_bare.then(|| format!("{value:0>length$}"))
+}
+
 /// Reads the code of a table, printed in groups of the given sizes. Bare digits
 /// may miss the zeros on the left.
 pub(crate) fn lookup_code(value: &str, sizes: &[usize]) -> Option<String> {
-    let value = value.trim_matches(is_space);
-    let is_bare = !value.is_empty() && value.bytes().all(|b| b.is_ascii_digit());
-    if is_bare {
-        let length = sizes.iter().sum();
-        digit_groups(&format!("{:0>length$}", value), sizes)
-    } else {
-        digit_groups(value, sizes)
-    }
+    bare_digits(value, sizes.iter().sum()).map_or_else(
+        || digit_groups(value, sizes),
+        |code| digit_groups(&code, sizes),
+    )
 }
 
 /// Writes `value` into `pattern`, as far as the characters go.
@@ -206,6 +209,20 @@ mod tests {
         assert!(is_repeated("111"));
         assert!(!is_repeated("112"));
         assert!(!is_repeated(""));
+    }
+
+    #[test]
+    fn test_white_space_is_the_one_of_javascript() {
+        assert_eq!(trim("\u{feff} 1\u{a0}\t"), "1"); // the byte order mark is a space
+        assert_eq!(trim("1\u{85}"), "1\u{85}"); // "next line" is not
+    }
+
+    #[test]
+    fn test_bare_digits() {
+        assert_eq!(bare_digits(" 1 ", 3).as_deref(), Some("001"));
+        assert_eq!(bare_digits("1234", 3).as_deref(), Some("1234"));
+        assert_eq!(bare_digits("", 3), None);
+        assert_eq!(bare_digits("1.0", 3), None);
     }
 
     #[test]

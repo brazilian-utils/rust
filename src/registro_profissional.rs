@@ -122,7 +122,7 @@ pub fn is_valid(params: &IsValidRegistroProfissionalParams) -> bool {
         .state
         .as_ref()
         .filter(|state| !state.is_empty())
-        .map(|state| state.trim().to_uppercase());
+        .map(|state| mask::trim(state).to_uppercase());
     let state = state.as_deref();
 
     let result = match params.council.as_str() {

@@ -387,11 +387,11 @@ const UTILITY_CODES: &[&str] = &[
 
 /// The digits of a phone, without a country code written as `+55` or `0055`.
 fn strip_explicit_country_code(value: &str) -> String {
-    let text = value.trim_start();
+    let text = value.trim_start_matches(mask::is_space);
     let national = text
         .strip_prefix('+')
         .or_else(|| text.strip_prefix("00"))
-        .and_then(|rest| rest.trim_start().strip_prefix("55"));
+        .and_then(|rest| rest.trim_start_matches(mask::is_space).strip_prefix("55"));
     mask::only_digits(national.unwrap_or(value))
 }
 

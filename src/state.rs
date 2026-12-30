@@ -2,6 +2,7 @@
 ///
 /// Data source: IBGE Localidades API and the IANA tz database; see
 /// `src/data/states.json` for provenance.
+use crate::mask;
 use crate::municipality::{self, Municipality};
 use serde::Deserialize;
 use std::sync::OnceLock;
@@ -50,9 +51,9 @@ fn normalize(value: &str) -> String {
         .filter(|c| !unicode_normalization::char::is_combining_mark(*c))
         .collect();
     no_accents
-        .trim()
         .to_lowercase()
-        .split_whitespace()
+        .split(mask::is_space)
+        .filter(|word| !word.is_empty())
         .collect::<Vec<_>>()
         .join(" ")
 }
@@ -129,7 +130,7 @@ pub fn get_code_by_name(name: &str) -> Option<String> {
 /// assert_eq!(get_name_by_code("ZZ"), None);
 /// ```
 pub fn get_name_by_code(code: &str) -> Option<String> {
-    let target = code.trim().to_uppercase();
+    let target = mask::trim(code).to_uppercase();
     entries()
         .iter()
         .map(|e| &e.state)
@@ -152,7 +153,7 @@ pub fn get_name_by_code(code: &str) -> Option<String> {
 /// assert_eq!(get_timezone("ZZ"), None);
 /// ```
 pub fn get_timezone(state_code: &str) -> Option<String> {
-    let target = state_code.trim().to_uppercase();
+    let target = mask::trim(state_code).to_uppercase();
     entries()
         .iter()
         .find(|e| e.state.code == target)
@@ -235,7 +236,7 @@ pub fn get_regions() -> Vec<Region> {
 /// assert_eq!(list_by_region("Norte"), Vec::new());
 /// ```
 pub fn list_by_region(region_code: &str) -> Vec<State> {
-    let target = region_code.trim().to_uppercase();
+    let target = mask::trim(region_code).to_uppercase();
     list()
         .into_iter()
         .filter(|s| s.region_code == target)
@@ -290,7 +291,7 @@ const CAPITALS: &[(&str, &str)] = &[
 /// assert_eq!(get_capital("ZZ"), None);
 /// ```
 pub fn get_capital(state_code: &str) -> Option<Municipality> {
-    let target = state_code.trim().to_uppercase();
+    let target = mask::trim(state_code).to_uppercase();
     CAPITALS
         .iter()
         .find(|(state, _)| *state == target)

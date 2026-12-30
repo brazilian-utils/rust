@@ -33,7 +33,7 @@ const VALID_CODES: &[&str] = &[
 /// assert!(!is_valid("1-01"));
 /// ```
 pub fn is_valid(value: &str) -> bool {
-    VALID_CODES.contains(&value.trim_matches(mask::is_space))
+    VALID_CODES.contains(&mask::trim(value))
 }
 
 #[cfg(test)]

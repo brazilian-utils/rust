@@ -1256,6 +1256,8 @@ fn collect_tests() -> Vec<Test> {
         .filter(|p| !p.ends_with("index.json") && !p.ends_with("equality.json"))
         .collect();
     domain_files.sort();
+    // More answers of the JavaScript library for dates, states and banks.
+    domain_files.extend(Some(dir.join("javascript/cases.json")).filter(|p| p.exists()));
     let functions: Vec<Value> = domain_files
         .iter()
         .flat_map(

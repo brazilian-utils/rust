@@ -241,7 +241,7 @@ fn to_digits(value: &str) -> Vec<u32> {
 /// assert!(!is_valid("", "SP"));
 /// ```
 pub fn is_valid(value: &str, state: &str) -> bool {
-    let uf = state.trim().to_uppercase();
+    let uf = mask::trim(state).to_uppercase();
 
     if uf == "SP" {
         let ie = mask::only_alphanumerics(value);
