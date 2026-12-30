@@ -1305,6 +1305,16 @@
             "returns": "-0,001"
           },
           "note": "brazilian-utils/javascript#653: a negative value that does not round to zero keeps its sign"
+        },
+        {
+          "id": "currency.format#trailing-dot",
+          "args": [
+            "R$ 1.234,56."
+          ],
+          "expect": {
+            "returns": "1.234,56"
+          },
+          "note": "javascript#662: a string is read as currency.parse reads it"
         }
       ]
     },
@@ -1312,7 +1322,7 @@
       "id": "currency.parse",
       "level": "extended",
       "summary": "Parses a string in Brazilian currency format into a number.",
-      "description": "Parses a BRL amount string (such as `R$ 1.234,56`) into a number.\n\n- The last `,` or `.` followed by 1 to 2 digits (up to `options.precision`, when larger) is the decimal separator. Every other `,` or `.` is a thousands separator.\n- The function reads a value without any separator as cents (divided by 10 to the power of the precision, default 2).\n- Only a `-` before the first digit makes the result negative (`-R$ 1,00` is -1). An accounting negative such as `(R$ 1,00)` or a trailing sign as in `1,00-` parses to 1. An empty string is 0.\n- Every character that is not a digit or a separator is dropped, so `1e5` reads as the digits `15` and parses to 0.15.\n- `options.precision` (default 2, clamped to 0 to 20) is the number of digits read as minor units: the divisor for a value without separator and the largest decimal group. A precision that is not a finite number is 2.",
+      "description": "Parses a BRL amount string (such as `R$ 1.234,56`) into a number.\n\n- The last `,` or `.` followed by 1 to 2 digits (up to `options.precision`, when larger) is the decimal separator. Every other `,` or `.` is a thousands separator. One after the last digit is punctuation and separates nothing: `R$ 1.234,56.` is 1234.56.\n- The function reads a value without any separator as cents (divided by 10 to the power of the precision, default 2).\n- Only a `-` before the first digit makes the result negative (`-R$ 1,00` is -1). An accounting negative such as `(R$ 1,00)` or a trailing sign as in `1,00-` parses to 1. An empty string is 0.\n- Every character that is not a digit or a separator is dropped, so `1e5` reads as the digits `15` and parses to 0.15.\n- `options.precision` (default 2, clamped to 0 to 20) is the number of digits read as minor units: the divisor for a value without separator and the largest decimal group. A precision that is not a finite number is 2.",
       "params": [
         {
           "name": "value",
@@ -1727,6 +1737,56 @@
             "returns": 1.001
           },
           "note": "JavaScript docs example"
+        },
+        {
+          "id": "currency.parse#trailing-dot",
+          "args": [
+            "R$ 1.234,56."
+          ],
+          "expect": {
+            "returns": 1234.56
+          },
+          "note": "JavaScript's own test (#662): when the value ends in punctuation"
+        },
+        {
+          "id": "currency.parse#trailing-text-and-dot",
+          "args": [
+            "R$ 10,00 (dez reais)."
+          ],
+          "expect": {
+            "returns": 10
+          },
+          "note": "JavaScript's own test (#662): when the value ends in punctuation"
+        },
+        {
+          "id": "currency.parse#trailing-dot-only-separator",
+          "args": [
+            "1234."
+          ],
+          "expect": {
+            "returns": 1234
+          },
+          "note": "JavaScript's own test (#662): when the value ends in punctuation"
+        },
+        {
+          "id": "currency.parse#trailing-ellipsis",
+          "args": [
+            "R$ 10,00..."
+          ],
+          "expect": {
+            "returns": 10
+          },
+          "note": "JavaScript's own test (#662): every separator after the last digit is ignored"
+        },
+        {
+          "id": "currency.parse#trailing-dot-negative",
+          "args": [
+            "-1.234,56."
+          ],
+          "expect": {
+            "returns": -1234.56
+          },
+          "note": "javascript#662: the sign is kept"
         }
       ]
     }
