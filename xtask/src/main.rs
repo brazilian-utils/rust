@@ -10,6 +10,7 @@
 //! automated requests. Each generator names the file it looks for.
 
 mod cest;
+mod cid10;
 mod dataset;
 mod ibs_cbs;
 mod markup;
@@ -30,6 +31,7 @@ type Generator = fn(&Source) -> Result<Vec<Dataset>>;
 
 const GENERATORS: &[(&str, Generator)] = &[
     ("cest", cest::generate),
+    ("cid10", cid10::generate),
     ("ibs_cbs", ibs_cbs::generate),
     ("municipality_area_codes", municipality_area_codes::generate),
     ("nbs", nbs::generate),
