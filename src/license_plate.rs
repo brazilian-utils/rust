@@ -1,8 +1,38 @@
 /// License plate (placa de veículo) utilities for Brazilian vehicle plates.
 ///
 /// Supports both old format (LLLNNNN) and Mercosul format (LLLNLNN).
+use crate::mask;
 use rand::Rng;
 
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum PlateFormat {
+    Old,
+    Mercosul,
+}
+
+/// The format of the 7 characters of a plate, in upper case.
+fn read_format(plate: &str) -> Option<PlateFormat> {
+    let kinds: String = plate
+        .chars()
+        .map(|c| match c {
+            'A'..='Z' => 'L',
+            '0'..='9' => 'N',
+            _ => '?',
+        })
+        .collect();
+    match kinds.as_str() {
+        "LLLNNNN" => Some(PlateFormat::Old),
+        "LLLNLNN" => Some(PlateFormat::Mercosul),
+        _ => None,
+    }
+}
+
+/// Reads a plate that may have separators after the letters.
+fn get_plate(value: &str) -> Option<(String, PlateFormat)> {
+    let plate = mask::groups(value, &[3, 4])?;
+    let format = read_format(&plate)?;
+    Some((plate, format))
+}
 /// Removes the dash (-) symbol from a license plate string.
 ///
 /// # Arguments
@@ -57,14 +87,10 @@ pub fn remove_symbols(license_plate: &str) -> String {
 /// ```
 pub fn format_license_plate(license_plate: &str) -> Option<String> {
     let license_plate = license_plate.to_uppercase();
-
-    if is_valid_old_format(&license_plate) {
-        return Some(format!("{}-{}", &license_plate[0..3], &license_plate[3..]));
-    } else if is_valid_mercosul(&license_plate) {
-        return Some(license_plate);
+    match read_format(&license_plate)? {
+        PlateFormat::Old => Some(format!("{}-{}", &license_plate[0..3], &license_plate[3..])),
+        PlateFormat::Mercosul => Some(license_plate),
     }
-
-    None
 }
 
 /// Formats a license plate, as far as the characters go: the old format gets
@@ -116,72 +142,9 @@ pub fn format(value: &str) -> String {
     }
 }
 
-/// Checks if a license plate string matches the old format (LLLNNNN).
-///
-/// # Arguments
-///
-/// * `license_plate` - The license plate string to validate.
-///
-/// # Returns
-///
-/// `true` if the plate matches the old format, `false` otherwise.
-fn is_valid_old_format(license_plate: &str) -> bool {
-    let plate = license_plate.trim().to_uppercase();
-
-    if plate.len() != 7 || !plate.is_ascii() {
-        return false;
-    }
-
-    let chars: Vec<char> = plate.chars().collect();
-
-    // First 3 must be letters
-    if !chars[0..3].iter().all(|c| c.is_ascii_alphabetic()) {
-        return false;
-    }
-
-    // Last 4 must be digits
-    chars[3..7].iter().all(|c| c.is_ascii_digit())
-}
-
-/// Checks if a license plate string matches the Mercosul format (LLLNLNN).
-///
-/// # Arguments
-///
-/// * `license_plate` - The license plate string to validate.
-///
-/// # Returns
-///
-/// `true` if the plate matches the Mercosul format, `false` otherwise.
-fn is_valid_mercosul(license_plate: &str) -> bool {
-    let plate = license_plate.trim().to_uppercase();
-
-    if plate.len() != 7 || !plate.is_ascii() {
-        return false;
-    }
-
-    let chars: Vec<char> = plate.chars().collect();
-
-    // Positions 0, 1, 2 must be letters
-    if !chars[0..3].iter().all(|c| c.is_ascii_alphabetic()) {
-        return false;
-    }
-
-    // Position 3 must be digit
-    if !chars[3].is_ascii_digit() {
-        return false;
-    }
-
-    // Position 4 must be letter
-    if !chars[4].is_ascii_alphabetic() {
-        return false;
-    }
-
-    // Positions 5, 6 must be digits
-    chars[5..7].iter().all(|c| c.is_ascii_digit())
-}
-
 /// Returns if a Brazilian license plate number is valid, in either the old
-/// format (`LLLNNNN`) or the Mercosul format (`LLLNLNN`).
+/// format (`LLLNNNN`) or the Mercosul format (`LLLNLNN`), in either case and
+/// with or without separators after the letters.
 ///
 /// It does not verify if the plate actually exists.
 ///
@@ -208,7 +171,7 @@ fn is_valid_mercosul(license_plate: &str) -> bool {
 /// assert!(!is_valid("ABC123"));
 /// ```
 pub fn is_valid(license_plate: &str) -> bool {
-    is_valid_old_format(license_plate) || is_valid_mercosul(license_plate)
+    get_plate(license_plate).is_some()
 }
 
 /// Returns if a Brazilian license plate number is valid for a specific format.
@@ -216,7 +179,8 @@ pub fn is_valid(license_plate: &str) -> bool {
 /// # Arguments
 ///
 /// * `license_plate` - The license plate number to be validated.
-/// * `format` - Optional format type: "old_format" or "mercosul".
+/// * `format` - Optional format type: "LLLNNNN" (or "old_format") or "LLLNLNN"
+///   (or "mercosul").
 ///   If not specified, checks for either format.
 ///
 /// # Returns
@@ -233,10 +197,14 @@ pub fn is_valid(license_plate: &str) -> bool {
 /// assert!(!is_valid_for_format("ABC1D23", Some("old_format")));
 /// ```
 pub fn is_valid_for_format(license_plate: &str, format: Option<&str>) -> bool {
+    let plate_format = match get_plate(license_plate) {
+        Some((_, plate_format)) => plate_format,
+        None => return false,
+    };
     match format {
-        Some("old_format") => is_valid_old_format(license_plate),
-        Some("mercosul") => is_valid_mercosul(license_plate),
-        _ => is_valid_old_format(license_plate) || is_valid_mercosul(license_plate),
+        Some("LLLNNNN") | Some("old_format") => plate_format == PlateFormat::Old,
+        Some("LLLNLNN") | Some("mercosul") => plate_format == PlateFormat::Mercosul,
+        _ => true,
     }
 }
 
@@ -244,7 +212,7 @@ pub fn is_valid_for_format(license_plate: &str, format: Option<&str>) -> bool {
 ///
 /// # Arguments
 ///
-/// * `license_plate` - A license plate string without symbols.
+/// * `license_plate` - A license plate string, with or without symbols.
 ///
 /// # Returns
 ///
@@ -261,15 +229,11 @@ pub fn is_valid_for_format(license_plate: &str, format: Option<&str>) -> bool {
 /// assert_eq!(get_format("ABCD123"), None);
 /// ```
 pub fn get_format(license_plate: &str) -> Option<String> {
-    if is_valid_old_format(license_plate) {
-        return Some("LLLNNNN".to_string());
-    }
-
-    if is_valid_mercosul(license_plate) {
-        return Some("LLLNLNN".to_string());
-    }
-
-    None
+    let format = match get_plate(license_plate)?.1 {
+        PlateFormat::Old => "LLLNNNN",
+        PlateFormat::Mercosul => "LLLNLNN",
+    };
+    Some(format.to_string())
 }
 
 /// Converts an old pattern license plate (LLLNNNN) to Mercosul format (LLLNLNN).
@@ -283,7 +247,8 @@ pub fn get_format(license_plate: &str) -> Option<String> {
 ///
 /// # Returns
 ///
-/// The converted Mercosul license plate or `None` if the input is invalid.
+/// The converted Mercosul license plate, or an empty string if the input is not
+/// a plate of the old format.
 ///
 /// # Examples
 ///
@@ -296,24 +261,15 @@ pub fn get_format(license_plate: &str) -> Option<String> {
 /// assert_eq!(convert_to_mercosul("ABC4*67"), "");
 /// ```
 pub fn convert_to_mercosul(license_plate: &str) -> String {
-    // The hyphen mask (`ABC-1234`) is accepted; everything else (an already
-    // Mercosul plate, garbage, or empty input) yields an empty string
-    // instead of null, per the contract.
-    let cleaned = remove_symbols(license_plate).to_uppercase();
-
-    if !is_valid_old_format(&cleaned) {
-        return String::new();
+    match get_plate(license_plate) {
+        Some((mut plate, PlateFormat::Old)) => {
+            // 0 becomes A, 1 becomes B... and 9 becomes J.
+            let letter = char::from(plate.as_bytes()[4] - b'0' + b'A');
+            plate.replace_range(4..5, &letter.to_string());
+            plate
+        }
+        _ => String::new(),
     }
-
-    let mut chars: Vec<char> = cleaned.chars().collect();
-
-    // Convert the 5th character (second digit, position 4) to a letter
-    // 0->A, 1->B, ..., 9->J
-    if let Some(digit) = chars[4].to_digit(10) {
-        chars[4] = char::from_u32('A' as u32 + digit).unwrap();
-    }
-
-    chars.into_iter().collect()
 }
 
 /// Removes license plate formatting characters, upper-cases the result and
@@ -336,11 +292,7 @@ pub fn convert_to_mercosul(license_plate: &str) -> String {
 /// assert_eq!(parse("abc123456"), "ABC1234");
 /// ```
 pub fn parse(value: &str) -> String {
-    remove_symbols(value)
-        .to_uppercase()
-        .chars()
-        .take(7)
-        .collect()
+    mask::only_alphanumerics(value).chars().take(7).collect()
 }
 
 /// Generate a valid license plate in the given format.
@@ -351,11 +303,12 @@ pub fn parse(value: &str) -> String {
 ///
 /// * `format` - The desired format for the license plate.
 ///   "LLLNNNN" for the old pattern or "LLLNLNN" for the Mercosul one.
-///   Default is "LLLNLNN".
+///   Any other value is read as "LLLNLNN", the default.
 ///
 /// # Returns
 ///
-/// A randomly generated license plate number or `None` if the format is invalid.
+/// A randomly generated license plate number. In the Mercosul format the second
+/// letter group goes from `K` to `Z`: `A` to `J` are the converted old plates.
 ///
 /// # Examples
 ///
@@ -364,39 +317,30 @@ pub fn parse(value: &str) -> String {
 ///
 /// // Generate Mercosul format (default)
 /// let plate = generate(None);
-/// assert!(plate.is_some());
-/// assert_eq!(plate.unwrap().len(), 7);
+/// assert_eq!(plate.len(), 7);
 ///
 /// // Generate old format
 /// let plate = generate(Some("LLLNNNN"));
-/// assert!(plate.is_some());
-///
-/// // Invalid format
-/// assert_eq!(generate(Some("invalid")), None);
+/// assert_eq!(plate.len(), 7);
 /// ```
-pub fn generate(format: Option<&str>) -> Option<String> {
-    let format = format.unwrap_or("LLLNLNN").to_uppercase();
-
-    if format != "LLLNLNN" && format != "LLLNNNN" {
-        return None;
-    }
+pub fn generate(format: Option<&str>) -> String {
+    let format = match format {
+        Some("LLLNNNN") => "LLLNNNN",
+        _ => "LLLNLNN",
+    };
 
     let mut rng = rand::thread_rng();
-    let mut result = String::new();
-
-    for ch in format.chars() {
-        if ch == 'L' {
-            // Random uppercase letter A-Z
-            let letter = char::from_u32('A' as u32 + rng.gen_range(0..26)).unwrap();
-            result.push(letter);
-        } else if ch == 'N' {
-            // Random digit 0-9
-            let digit = rng.gen_range(0..10);
-            result.push_str(&digit.to_string());
-        }
-    }
-
-    Some(result)
+    format
+        .bytes()
+        .enumerate()
+        .map(|(position, kind)| match (position, kind) {
+            // `A` to `J` are the plates converted from the old format.
+            (4, b'L') => rng.gen_range(b'K'..=b'Z'),
+            (_, b'L') => rng.gen_range(b'A'..=b'Z'),
+            _ => rng.gen_range(b'0'..=b'9'),
+        })
+        .map(char::from)
+        .collect()
 }
 
 #[cfg(test)]
@@ -518,8 +462,6 @@ mod tests {
     #[test]
     fn test_generate_mercosul() {
         let plate = generate(None);
-        assert!(plate.is_some());
-        let plate = plate.unwrap();
         assert_eq!(plate.len(), 7);
         assert!(is_valid_for_format(&plate, Some("mercosul")));
     }
@@ -527,24 +469,23 @@ mod tests {
     #[test]
     fn test_generate_old_format() {
         let plate = generate(Some("LLLNNNN"));
-        assert!(plate.is_some());
-        let plate = plate.unwrap();
         assert_eq!(plate.len(), 7);
         assert!(is_valid_for_format(&plate, Some("old_format")));
     }
 
     #[test]
-    fn test_generate_invalid_format() {
-        assert_eq!(generate(Some("invalid")), None);
-        assert_eq!(generate(Some("LLLLNNN")), None);
-        assert_eq!(generate(Some("")), None);
+    fn test_generate_unknown_format() {
+        for format in ["invalid", "LLLLNNN", "lllnnnn", ""] {
+            let plate = generate(Some(format));
+            assert_eq!(get_format(&plate).as_deref(), Some("LLLNLNN"));
+        }
     }
 
     #[test]
     fn test_generate_uniqueness() {
-        let plate1 = generate(None).unwrap();
-        let plate2 = generate(None).unwrap();
-        let plate3 = generate(None).unwrap();
+        let plate1 = generate(None);
+        let plate2 = generate(None);
+        let plate3 = generate(None);
 
         // Very unlikely to generate the same plate twice
         assert!(plate1 != plate2 || plate2 != plate3);
@@ -579,6 +520,41 @@ mod tests {
             assert!(!is_valid(plate));
             assert_eq!(get_format(plate), None);
             assert_eq!(format_license_plate(plate), None);
+        }
+    }
+
+    #[test]
+    fn test_separators_and_case() {
+        for plate in [
+            "abc-1234",
+            " ABC 1234 ",
+            "ABC.1234",
+            "ABC - 1234",
+            "ABC/1c34",
+        ] {
+            assert!(is_valid(plate), "{}", plate);
+        }
+        for plate in ["AB-C1234", "ABC1-234", "ABC1234-", "-ABC1234", "ABC_1234"] {
+            assert!(!is_valid(plate), "{}", plate);
+        }
+        assert_eq!(get_format("abc-1234").as_deref(), Some("LLLNNNN"));
+        assert_eq!(convert_to_mercosul("abc-1234"), "ABC1C34");
+        assert_eq!(parse("abc.1d23"), "ABC1D23");
+        assert_eq!(format_license_plate("ABC 1234"), None);
+    }
+
+    #[test]
+    fn test_is_valid_for_format_with_the_pattern() {
+        assert!(is_valid_for_format("ABC1234", Some("LLLNNNN")));
+        assert!(!is_valid_for_format("ABC1D23", Some("LLLNNNN")));
+        assert!(is_valid_for_format("ABC1D23", Some("LLLNLNN")));
+        assert!(!is_valid_for_format("ABC1234", Some("LLLNLNN")));
+    }
+
+    #[test]
+    fn test_generate_mercosul_letter() {
+        for _ in 0..200 {
+            assert!(matches!(generate(None).as_bytes()[4], b'K'..=b'Z'));
         }
     }
 }

@@ -21,14 +21,14 @@ fn main() {
 
     let mobile_opts = || {
         Some(phone::IsValidPhoneOptions {
-            kind: Some("mobile".to_string()),
-            mobile_version: None,
+            accept: Some(vec!["mobile".to_string()]),
+            version: None,
         })
     };
     let landline_opts = || {
         Some(phone::IsValidPhoneOptions {
-            kind: Some("landline".to_string()),
-            mobile_version: None,
+            accept: Some(vec!["landline".to_string()]),
+            version: None,
         })
     };
 

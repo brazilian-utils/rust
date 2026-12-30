@@ -135,7 +135,7 @@ pub fn parse(value: &str) -> String {
 /// assert_eq!(format_cep("12345"), None);
 /// ```
 pub fn format_cep(cep: &str) -> Option<String> {
-    if is_valid(cep) {
+    if cep.len() == 8 && cep.bytes().all(|b| b.is_ascii_digit()) {
         Some(format!("{}-{}", &cep[0..5], &cep[5..8]))
     } else {
         None
@@ -176,7 +176,8 @@ pub fn format(value: &str, options: Option<FormatCepOptions>) -> String {
 
 /// Checks if a CEP (Postal Code) is valid.
 ///
-/// To be considered valid, the input must be a string containing exactly 8 digits.
+/// To be considered valid, the input must have exactly 8 digits. White space,
+/// `.`, `-` and `/` are ignored.
 /// This function does not verify if the CEP is a real postal code; it only
 /// validates the format of the string.
 ///
@@ -202,10 +203,12 @@ pub fn format(value: &str, options: Option<FormatCepOptions>) -> String {
 ///
 /// <https://en.wikipedia.org/wiki/Código_de_Endereçamento_Postal>
 pub fn is_valid(cep: &str) -> bool {
-    cep.len() == 8 && cep.chars().all(|c| c.is_ascii_digit())
+    let digits = mask::strip_separators(cep);
+    digits.len() == 8 && digits.bytes().all(|b| b.is_ascii_digit())
 }
 
-/// Generates a random 8-digit CEP (Postal Code) number as a string.
+/// Generates a random 8-digit CEP (Postal Code) number as a string, inside the
+/// range of one of the states.
 ///
 /// # Returns
 ///
@@ -221,8 +224,19 @@ pub fn is_valid(cep: &str) -> bool {
 /// assert!(is_valid(&cep));
 /// ```
 pub fn generate() -> String {
-    let mut rng = rand::thread_rng();
-    (0..8).map(|_| rng.gen_range(0..=9).to_string()).collect()
+    let total: u32 = STATE_RANGES
+        .iter()
+        .map(|(_, start, end)| end - start + 1)
+        .sum();
+    let mut offset = rand::thread_rng().gen_range(0..total);
+    for (_, start, end) in STATE_RANGES {
+        let size = end - start + 1;
+        if offset < size {
+            return format!("{:08}", start + offset);
+        }
+        offset -= size;
+    }
+    unreachable!("the offset is inside one of the ranges")
 }
 
 // API FUNCTIONS
@@ -274,7 +288,7 @@ pub fn get_address_from_cep(
     let raise_exceptions = options.unwrap_or_default().raise_exceptions;
     let base_api_url = "https://viacep.com.br/ws/{}/json/";
 
-    let clean_cep = remove_symbols(cep);
+    let clean_cep = mask::strip_separators(cep);
     let cep_is_valid = is_valid(&clean_cep);
 
     if !cep_is_valid {
@@ -515,15 +529,10 @@ const STATE_RANGES: &[(&str, u32, u32)] = &[
 /// assert_eq!(get_state("00000000"), None);
 /// ```
 pub fn get_state(cep: &str) -> Option<State> {
-    let digits: String = cep
-        .chars()
-        .filter(|c| !c.is_whitespace() && !matches!(c, '.' | '-' | '/'))
-        .collect();
-    if !is_valid(&digits) {
+    if !is_valid(cep) {
         return None;
     }
-
-    let number: u32 = digits.parse().ok()?;
+    let number: u32 = mask::only_digits(cep).parse().ok()?;
     let (code, _, _) = STATE_RANGES
         .iter()
         .find(|(_, start, end)| (*start..=*end).contains(&number))?;
@@ -739,5 +748,24 @@ mod tests {
         let pad = || Some(FormatCepOptions { pad: Some(true) });
         assert_eq!(format("1310200", pad()), "01310-200");
         assert_eq!(format("", pad()), "");
+    }
+
+    #[test]
+    fn test_is_valid_accepts_separators() {
+        for cep in ["01310-100", " 01.310-100 ", "01310 100", "0131/0100"] {
+            assert!(is_valid(cep), "{}", cep);
+        }
+        for cep in ["01310_100", "0131010", "013101000", "01310-10a", "", "-"] {
+            assert!(!is_valid(cep), "{}", cep);
+        }
+        assert_eq!(format_cep("01310-100"), None);
+    }
+
+    #[test]
+    fn test_generate_belongs_to_a_state() {
+        for _ in 0..500 {
+            let cep = generate();
+            assert!(get_state(&cep).is_some(), "{}", cep);
+        }
     }
 }

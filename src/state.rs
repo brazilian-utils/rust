@@ -18,16 +18,22 @@ pub struct State {
     pub region_name: String,
     #[serde(rename = "ibgeCode")]
     pub ibge_code: u32,
-    pub timezone: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct StateEntry {
+    #[serde(flatten)]
+    state: State,
+    timezone: String,
 }
 
 #[derive(Debug, Deserialize)]
 struct StateFile {
-    data: Vec<State>,
+    data: Vec<StateEntry>,
 }
 
-fn entries() -> &'static Vec<State> {
-    static ENTRIES: OnceLock<Vec<State>> = OnceLock::new();
+fn entries() -> &'static Vec<StateEntry> {
+    static ENTRIES: OnceLock<Vec<StateEntry>> = OnceLock::new();
     ENTRIES.get_or_init(|| {
         const JSON_DATA: &str = include_str!("data/states.json");
         let parsed: StateFile =
@@ -64,7 +70,11 @@ fn normalize(value: &str) -> String {
 /// assert_eq!(get_by_ibge_code(0), None);
 /// ```
 pub fn get_by_ibge_code(code: u32) -> Option<State> {
-    entries().iter().find(|s| s.ibge_code == code).cloned()
+    entries()
+        .iter()
+        .map(|e| &e.state)
+        .find(|s| s.ibge_code == code)
+        .cloned()
 }
 
 /// Like [`get_by_ibge_code`], for a code written as text; only its digits
@@ -101,6 +111,7 @@ pub fn get_code_by_name(name: &str) -> Option<String> {
     let target = normalize(name);
     entries()
         .iter()
+        .map(|e| &e.state)
         .find(|s| normalize(&s.name) == target)
         .map(|s| s.code.clone())
 }
@@ -121,6 +132,7 @@ pub fn get_name_by_code(code: &str) -> Option<String> {
     let target = code.trim().to_uppercase();
     entries()
         .iter()
+        .map(|e| &e.state)
         .find(|s| s.code == target)
         .map(|s| s.name.clone())
 }
@@ -143,8 +155,8 @@ pub fn get_timezone(state_code: &str) -> Option<String> {
     let target = state_code.trim().to_uppercase();
     entries()
         .iter()
-        .find(|s| s.code == target)
-        .map(|s| s.timezone.clone())
+        .find(|e| e.state.code == target)
+        .map(|e| e.timezone.clone())
 }
 
 /// Returns the 27 Brazilian federative units, sorted by name (pt-BR
@@ -160,7 +172,7 @@ pub fn get_timezone(state_code: &str) -> Option<String> {
 /// assert_eq!(states[0].code, "AC");
 /// ```
 pub fn list() -> Vec<State> {
-    let mut all = entries().clone();
+    let mut all: Vec<State> = entries().iter().map(|e| e.state.clone()).collect();
     all.sort_by_key(|a| normalize(&a.name));
     all
 }

@@ -35,13 +35,12 @@ fn transliterate(c: char) -> Option<u32> {
 
 const WEIGHTS: [u32; 17] = [8, 7, 6, 5, 4, 3, 2, 10, 0, 9, 8, 7, 6, 5, 4, 3, 2];
 
-/// Validates a VIN (chassi) structurally: 17 characters, none of the
-/// excluded letters `I`, `O`, `Q`, and the check digit at position 9
-/// (North American rule), case-insensitive.
+/// Validates the structure of a VIN (chassi): 17 letters or digits, without
+/// `I`, `O` and `Q`, and not all the same. Case and surrounding spaces are
+/// ignored.
 ///
-/// A VIN whose characters are all the same is rejected even when the check
-/// digit matches. Brazilian rules do not mandate the check digit, so many
-/// Brazilian-built VINs fail it.
+/// The check digit is not checked, as Brazilian rules do not require one; see
+/// [`is_valid_with_options`].
 ///
 /// # Arguments
 ///
@@ -49,7 +48,7 @@ const WEIGHTS: [u32; 17] = [8, 7, 6, 5, 4, 3, 2, 10, 0, 9, 8, 7, 6, 5, 4, 3, 2];
 ///
 /// # Returns
 ///
-/// `true` if `value` is a structurally valid, checksum-passing VIN.
+/// `true` if `value` has the structure of a VIN.
 ///
 /// # Examples
 ///
@@ -57,42 +56,11 @@ const WEIGHTS: [u32; 17] = [8, 7, 6, 5, 4, 3, 2, 10, 0, 9, 8, 7, 6, 5, 4, 3, 2];
 /// use brazilian_utils::vin::is_valid;
 ///
 /// assert!(is_valid("1HGCM82633A004352"));
-/// assert!(is_valid("1m8gdm9axkp042788"));
-/// assert!(!is_valid("1HGCM82633A004353"));
-/// assert!(!is_valid("1HGCM8263IA004352")); // contains 'I'
+/// assert!(is_valid("1HGCM82643A004352")); // another check digit
+/// assert!(!is_valid("IHGCM82633A004352"));
 /// ```
 pub fn is_valid(value: &str) -> bool {
-    if value.len() != 17 {
-        return false;
-    }
-
-    let upper = value.to_uppercase();
-    let chars: Vec<char> = upper.chars().collect();
-
-    if chars.iter().any(|c| matches!(c, 'I' | 'O' | 'Q')) {
-        return false;
-    }
-
-    if chars.iter().all(|c| *c == chars[0]) {
-        return false;
-    }
-
-    let mut sum: u32 = 0;
-    for (i, c) in chars.iter().enumerate() {
-        match transliterate(*c) {
-            Some(v) => sum += v * WEIGHTS[i],
-            None => return false,
-        }
-    }
-
-    let remainder = sum % 11;
-    let expected_char = if remainder == 10 {
-        'X'
-    } else {
-        char::from_digit(remainder, 10).unwrap()
-    };
-
-    chars[8] == expected_char
+    is_valid_with_options(value, None)
 }
 
 /// Options of [`is_valid_with_options`].
@@ -106,8 +74,7 @@ pub struct IsValidVinOptions {
 /// Validates the structure of a VIN (chassi): 17 letters or digits, without
 /// `I`, `O` and `Q`, and not all the same.
 ///
-/// Case and surrounding spaces are ignored. Unlike [`is_valid`], the check
-/// digit is only checked when `options` asks for it: Brazilian rules do not
+/// Case and surrounding spaces are ignored. The check digit is only checked when `options` asks for it: Brazilian rules do not
 /// require one, and many VINs of cars made in Brazil do not follow it.
 ///
 /// # Examples
@@ -158,7 +125,7 @@ mod tests {
         assert!(is_valid("1HGCM82633A004352"));
         assert!(is_valid("1M8GDM9AXKP042788"));
         assert!(is_valid("1m8gdm9axkp042788"));
-        assert!(!is_valid("1HGCM82633A004353"));
+        assert!(is_valid("1HGCM82633A004353")); // the check digit is optional
         assert!(!is_valid("1HGCM8263IA004352"));
         assert!(!is_valid("1HGCM82633A00435"));
         assert!(!is_valid("00000000000000000"));

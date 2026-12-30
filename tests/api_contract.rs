@@ -691,16 +691,11 @@ fn registry() -> BTreeMap<&'static str, Adapter> {
         ("phone.generate", |a| ok(phone::generate(opt_s(a, 0)?))),
         ("phone.isValid", |a| {
             let o = Fields::optional(a, 1, &["version", "accept"])?;
-            let kind = match o.opt::<Vec<String>>("accept")?.as_deref() {
-                None => None,
-                Some([kind]) => Some(kind.clone()),
-                Some(_) => return Err(bad("this lib takes at most one phone type".into())),
-            };
             ok(phone::is_valid(
                 s(a, 0)?,
                 Some(phone::IsValidPhoneOptions {
-                    kind,
-                    mobile_version: o.opt_int("version")?,
+                    accept: o.opt("accept")?,
+                    version: o.opt_int("version")?,
                 }),
             ))
         }),
@@ -907,7 +902,7 @@ fn entry(code: String, description: String) -> Value {
 fn state_json(i: state::State) -> Value {
     json!({
         "code": i.code, "name": i.name, "regionCode": i.region_code, "regionName": i.region_name,
-        "ibgeCode": i.ibge_code, "timezone": i.timezone,
+        "ibgeCode": i.ibge_code,
     })
 }
 

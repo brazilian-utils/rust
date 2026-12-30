@@ -103,19 +103,15 @@ fn main() {
     // Generate Mercosul format (default)
     println!("   Mercosul format (default):");
     for _ in 0..3 {
-        if let Some(plate) = license_plate::generate(None) {
-            let formatted = license_plate::format_license_plate(&plate).unwrap();
-            println!("      {}", formatted);
-        }
+        let plate = license_plate::generate(None);
+        println!("      {}", license_plate::format(&plate));
     }
 
     // Generate old format
     println!("\n   Old format:");
     for _ in 0..3 {
-        if let Some(plate) = license_plate::generate(Some("LLLNNNN")) {
-            let formatted = license_plate::format_license_plate(&plate).unwrap();
-            println!("      {}", formatted);
-        }
+        let plate = license_plate::generate(Some("LLLNNNN"));
+        println!("      {}", license_plate::format(&plate));
     }
     println!();
 

@@ -70,8 +70,8 @@ pub fn remove_symbols(phone_number: &str) -> String {
 
 /// Removes phone formatting and keeps only digits, capped to 11 digits.
 ///
-/// A country code (`+55`, `0055` or a bare `55`) is stripped first, but only
-/// when 10 or 11 digits are left afterwards — so a DDD of `55` is never
+/// A country code is stripped first: `+55` and `0055` always, and a bare `55`
+/// only when 10 or 11 digits are left afterwards, so a DDD of `55` is never
 /// mistaken for the country code.
 ///
 /// # Arguments
@@ -92,115 +92,18 @@ pub fn remove_symbols(phone_number: &str) -> String {
 /// assert_eq!(parse("55988887777"), "55988887777");
 /// ```
 pub fn parse(value: &str) -> String {
-    strip_country_code_digits(value).chars().take(11).collect()
-}
-
-/// Digit-only normalization shared by [`parse`] and the `is_valid*`
-/// functions: strips a `+55`/`0055`/bare `55` country code prefix (only when
-/// 10 or 11 digits remain afterwards), but does **not** cap the length —
-/// unlike [`parse`], callers that need to reject an over-long number must
-/// see its true length.
-fn strip_country_code_digits(value: &str) -> String {
-    let digits: String = value.chars().filter(|c| c.is_ascii_digit()).collect();
-
-    if digits.starts_with("0055") && matches!(digits.len() as i64 - 4, 10 | 11) {
-        digits[4..].to_string()
-    } else if digits.starts_with("55") && matches!(digits.len() as i64 - 2, 10 | 11) {
-        digits[2..].to_string()
-    } else {
-        digits
-    }
-}
-
-/// Checks if a phone number string matches the mobile format.
-///
-/// Mobile format: DDD + [7-9] + XXXXXXXX (11 digits)
-/// - First 2 digits: DDD (area code), must be one of the 67 real Anatel codes
-/// - Third digit: 7, 8 or 9 (SMP mobile identifier, Res. Anatel 749/2022,
-///   art. 12, I, "a" — only 9 is currently assigned in practice, but 7 and 8
-///   are reserved by the same rule)
-/// - Remaining 8 digits: Any digit 0-9
-///
-/// # Arguments
-///
-/// * `phone_number` - The phone number string to validate.
-///
-/// # Returns
-///
-/// `true` if the phone matches mobile format, `false` otherwise.
-fn matches_mobile_format(phone_number: &str) -> bool {
-    if phone_number.len() != 11 {
-        return false;
-    }
-
-    let chars: Vec<char> = phone_number.chars().collect();
-
-    // Check if all characters are digits
-    if !chars.iter().all(|c| c.is_ascii_digit()) {
-        return false;
-    }
-
-    // First two digits (DDD) must be a real Anatel area code
-    if !VALID_DDDS.contains(&&phone_number[0..2]) {
-        return false;
-    }
-
-    // Third digit must be 7, 8 or 9 (mobile identifier)
-    if !('7'..='9').contains(&chars[2]) {
-        return false;
-    }
-
-    true
-}
-
-/// Checks if a phone number string matches the landline format.
-///
-/// Landline format: DDD + [2-6] + XXXXXXX (10 digits)
-/// - First 2 digits: DDD (area code), must be one of the 67 real Anatel codes
-/// - Third digit: 2 to 6 (STFC/SCM landline identifier, Res. Anatel 749/2022,
-///   art. 11, I, "a")
-/// - Remaining 7 digits: Any digit 0-9
-///
-/// # Arguments
-///
-/// * `phone_number` - The phone number string to validate.
-///
-/// # Returns
-///
-/// `true` if the phone matches landline format, `false` otherwise.
-fn matches_landline_format(phone_number: &str) -> bool {
-    if phone_number.len() != 10 {
-        return false;
-    }
-
-    let chars: Vec<char> = phone_number.chars().collect();
-
-    // Check if all characters are digits
-    if !chars.iter().all(|c| c.is_ascii_digit()) {
-        return false;
-    }
-
-    // First two digits (DDD) must be a real Anatel area code
-    if !VALID_DDDS.contains(&&phone_number[0..2]) {
-        return false;
-    }
-
-    // Third digit must be 2-6 (landline identifier)
-    if !('2'..='6').contains(&chars[2]) {
-        return false;
-    }
-
-    true
+    normalize(value).chars().take(MOBILE_LENGTH).collect()
 }
 
 /// Options for [`is_valid`].
 #[derive(Debug, Clone, Default)]
 pub struct IsValidPhoneOptions {
-    /// Restricts the accepted kind: `"mobile"`, `"landline"` or `"service"`.
-    /// Omitted, both mobile and landline are accepted (never service).
-    pub kind: Option<String>,
-    /// The mobile numbering rule `is_valid_mobile` uses (1 or 2). Defaults to 1.
-    pub mobile_version: Option<u8>,
+    /// The accepted types: `"mobile"`, `"landline"` and `"service"`. Omitted,
+    /// it accepts mobiles and landlines.
+    pub accept: Option<Vec<String>>,
+    /// Numbering rule version for mobiles, `1` (default) or `2`; see
+    /// [`is_valid_mobile`].
+    pub version: Option<u8>,
 }
 
 /// Returns if a Brazilian phone number is valid.
@@ -211,7 +114,7 @@ pub struct IsValidPhoneOptions {
 /// # Arguments
 ///
 /// * `phone_number` - The phone number to validate.
-/// * `options` - Optionally restricts the accepted kind and picks the mobile
+/// * `options` - Optionally picks the accepted types and picks the mobile
 ///   numbering rule; see [`IsValidPhoneOptions`].
 ///
 /// # Returns
@@ -233,24 +136,14 @@ pub struct IsValidPhoneOptions {
 /// assert!(!is_valid("123", None));
 /// ```
 pub fn is_valid(phone_number: &str, options: Option<IsValidPhoneOptions>) -> bool {
-    let opts = options.unwrap_or_default();
-    let cleaned = strip_country_code_digits(phone_number);
-    let version = opts.mobile_version.unwrap_or(1);
-
-    match opts.kind.as_deref() {
-        Some("mobile") => matches_mobile_versioned(&cleaned, version),
-        Some("landline") => matches_landline_format(&cleaned),
-        Some("service") => is_valid_service(&cleaned),
-        _ => matches_mobile_versioned(&cleaned, version) || matches_landline_format(&cleaned),
-    }
-}
-
-fn matches_mobile_versioned(cleaned: &str, _version: u8) -> bool {
-    // Both versions currently share the same 7-8-9 rule; version 2 (Res.
-    // Anatel 749/2022) additionally excludes the reserved 700 (satellite)
-    // series, which is not implemented for lack of a verifiable published
-    // list of exactly which numbers that covers.
-    matches_mobile_format(cleaned)
+    let options = options.unwrap_or_default();
+    let accepts = |kind: &str| match &options.accept {
+        Some(kinds) => kinds.iter().any(|k| k == kind),
+        None => kind != "service",
+    };
+    (accepts("service") && is_valid_service(phone_number))
+        || (accepts("landline") && is_valid_landline(phone_number))
+        || (accepts("mobile") && is_valid_mobile(phone_number, options.version))
 }
 
 /// Validates a Brazilian mobile phone number: DDD plus 9 digits.
@@ -258,8 +151,9 @@ fn matches_mobile_versioned(cleaned: &str, _version: u8) -> bool {
 /// A country code (`+55`, `0055` or a bare `55`) is accepted and removed
 /// first, as [`parse`] does.
 ///
-/// `version` picks the numbering rule (1, the default, or 2); see
-/// [`is_valid`]'s [`IsValidPhoneOptions::mobile_version`] for details.
+/// `version` picks the numbering rule: 1, the default, accepts every number that
+/// starts with 7, 8 or 9, and 2 leaves out the satellite series `700`
+/// (Resolução Anatel 749/2022).
 ///
 /// # Examples
 ///
@@ -271,8 +165,14 @@ fn matches_mobile_versioned(cleaned: &str, _version: u8) -> bool {
 /// assert!(!is_valid_mobile("1130000000", None));
 /// ```
 pub fn is_valid_mobile(phone_number: &str, version: Option<u8>) -> bool {
-    let cleaned = strip_country_code_digits(phone_number);
-    matches_mobile_versioned(&cleaned, version.unwrap_or(1))
+    let national = match read_national(phone_number, MOBILE_LENGTH) {
+        Some(national) => national,
+        None => return false,
+    };
+    let subscriber = &national[2..];
+    let is_satellite = subscriber.starts_with("700");
+    subscriber.starts_with(['7', '8', '9'])
+        && !(is_satellite && !matches!(version, None | Some(0 | 1)))
 }
 
 /// Validates a Brazilian landline phone number: DDD plus 8 digits.
@@ -289,8 +189,8 @@ pub fn is_valid_mobile(phone_number: &str, version: Option<u8>) -> bool {
 /// assert!(!is_valid_landline("11987654321"));
 /// ```
 pub fn is_valid_landline(phone_number: &str) -> bool {
-    let cleaned = strip_country_code_digits(phone_number);
-    matches_landline_format(&cleaned)
+    read_national(phone_number, LANDLINE_LENGTH)
+        .is_some_and(|national| national[2..].starts_with(['2', '3', '4', '5', '6']))
 }
 
 /// Validates a Brazilian service number (dialed without a DDD).
@@ -299,8 +199,10 @@ pub fn is_valid_landline(phone_number: &str) -> bool {
 /// - Códigos Não Geográficos `0300`, `0303`, `0500`, `0800` and `0900`
 ///   followed by 7 digits (11 digits total).
 /// - The abbreviated `300X`/`400X` numbers (8 digits total).
-/// - A small set of well-known 3-digit public-utility codes (e.g. `190`,
-///   `192`). This list is best-effort, not exhaustive.
+/// - The 3-digit public-utility codes (e.g. `190`, `192`) that Anatel
+///   designates.
+///
+/// A country code is accepted and removed first, as [`parse`] does.
 ///
 /// # Examples
 ///
@@ -312,26 +214,7 @@ pub fn is_valid_landline(phone_number: &str) -> bool {
 /// assert!(!is_valid_service("911"));
 /// ```
 pub fn is_valid_service(phone_number: &str) -> bool {
-    let digits: String = phone_number
-        .chars()
-        .filter(|c| c.is_ascii_digit())
-        .collect();
-
-    const CNG_PREFIXES: &[&str] = &["0300", "0303", "0500", "0800", "0900"];
-    if digits.len() == 11 && CNG_PREFIXES.contains(&&digits[0..4]) {
-        return true;
-    }
-
-    if digits.len() == 8 && (digits.starts_with("300") || digits.starts_with("400")) {
-        return true;
-    }
-
-    // Anatel-designated public-utility short codes. Best-effort list; `112`
-    // and `911` are deliberately excluded (not Brazilian short codes).
-    const UTILITY_CODES: &[&str] = &[
-        "100", "180", "181", "190", "191", "192", "193", "197", "198", "199",
-    ];
-    digits.len() == 3 && UTILITY_CODES.contains(&digits.as_str())
+    has_only_phone_characters(phone_number) && is_service_digits(&service_digits(phone_number))
 }
 
 /// Function responsible for formatting a telephone number under the
@@ -530,6 +413,23 @@ fn normalize(value: &str) -> String {
 }
 
 /// The digits of a service phone, without the country code.
+fn has_only_phone_characters(value: &str) -> bool {
+    value.chars().all(|c| {
+        c.is_ascii_digit() || mask::is_space(c) || matches!(c, '(' | ')' | '+' | '.' | '/' | '-')
+    })
+}
+
+/// The digits of a national number of the given length, with an area code that
+/// exists.
+fn read_national(value: &str, length: usize) -> Option<String> {
+    if !has_only_phone_characters(value) {
+        return None;
+    }
+    let national = normalize(value);
+    let is_national = national.len() == length && VALID_DDDS.contains(&&national[..2]);
+    is_national.then_some(national)
+}
+
 fn service_digits(value: &str) -> String {
     let national = normalize(value);
     if is_service_digits(&national) {
@@ -595,18 +495,30 @@ fn generate_mobile_phone() -> String {
 fn generate_landline_phone() -> String {
     let mut rng = rand::thread_rng();
     let ddd = generate_ddd_number();
-    let first_digit = rng.gen_range(2..=6);
+    let first_digit = rng.gen_range(2..=5);
     let remaining = format!("{:07}", rng.gen_range(0..=9999999));
 
     format!("{}{}{}", ddd, first_digit, remaining)
+}
+
+fn generate_service_phone() -> String {
+    let mut rng = rand::thread_rng();
+    let (prefixes, length) = if rng.gen_bool(0.5) {
+        (NON_GEOGRAPHIC_PREFIXES, MOBILE_LENGTH)
+    } else {
+        (ABBREVIATED_PREFIXES, 8)
+    };
+    let prefix = prefixes[rng.gen_range(0..prefixes.len())];
+    let rest = (prefix.len()..length).map(|_| char::from(rng.gen_range(b'0'..=b'9')));
+    prefix.chars().chain(rest).collect()
 }
 
 /// Generate a valid and random phone number.
 ///
 /// # Arguments
 ///
-/// * `phone_type` - Optional type: "landline" or "mobile".
-///   If not specified, generates either type randomly.
+/// * `phone_type` - Optional type: "landline", "mobile" or "service".
+///   If not specified, generates a landline or a mobile randomly.
 ///
 /// # Returns
 ///
@@ -633,6 +545,7 @@ pub fn generate(phone_type: Option<&str>) -> String {
     match phone_type {
         Some("mobile") => generate_mobile_phone(),
         Some("landline") => generate_landline_phone(),
+        Some("service") => generate_service_phone(),
         _ => {
             let mut rng = rand::thread_rng();
             if rng.gen_bool(0.5) {
@@ -684,8 +597,8 @@ mod tests {
 
     fn kind(k: &str) -> Option<IsValidPhoneOptions> {
         Some(IsValidPhoneOptions {
-            kind: Some(k.to_string()),
-            mobile_version: None,
+            accept: Some(vec![k.to_string()]),
+            version: None,
         })
     }
 
@@ -932,5 +845,59 @@ mod tests {
         assert_eq!(format("+55 11 9", None), "119");
         assert_eq!(format("5511988887777", None), "55119-8888");
         assert_eq!(format("0055 11988887777", None), "11988-8877");
+    }
+
+    #[test]
+    fn test_is_valid_accept() {
+        let accept = |kinds: &[&str]| {
+            Some(IsValidPhoneOptions {
+                accept: Some(kinds.iter().map(|k| k.to_string()).collect()),
+                version: None,
+            })
+        };
+        assert!(!is_valid("190", None));
+        assert!(is_valid("190", accept(&["mobile", "service"])));
+        assert!(!is_valid("1135014415", accept(&["mobile", "service"])));
+        assert!(!is_valid("11994029275", accept(&[])));
+        assert!(!is_valid("11994029275", accept(&["fax"])));
+    }
+
+    #[test]
+    fn test_is_valid_mobile_version() {
+        assert!(is_valid_mobile("11700123456", None));
+        assert!(is_valid_mobile("11700123456", Some(1)));
+        assert!(!is_valid_mobile("11700123456", Some(2)));
+        assert!(is_valid_mobile("11701234567", Some(2)));
+    }
+
+    #[test]
+    fn test_only_phone_characters() {
+        assert!(is_valid("+55 (11) 99402-9275", None));
+        assert!(is_valid("11.99402/9275", None));
+        assert!(!is_valid("tel 11994029275", None));
+        assert!(!is_valid_landline("1635014415 ramal"));
+        assert!(!is_valid_service("abc190"));
+    }
+
+    #[test]
+    fn test_service_with_country_code() {
+        assert!(is_valid_service("+55 0800 123 4567"));
+        assert!(is_valid_service("+55 190"));
+        assert!(is_valid_service("188"));
+    }
+
+    #[test]
+    fn test_parse_explicit_country_code() {
+        assert_eq!(parse("+55"), "");
+        assert_eq!(parse("+55 11 9"), "119");
+        assert_eq!(parse("0055 (11) 98888"), "1198888");
+    }
+
+    #[test]
+    fn test_generate_service() {
+        for _ in 0..200 {
+            let phone = generate(Some("service"));
+            assert!(is_valid_service(&phone), "{}", phone);
+        }
     }
 }
