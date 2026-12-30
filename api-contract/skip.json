@@ -237,6 +237,8 @@
   "text.capitalize#[\"ponte sob a chuva\"]": "differs from the contract: expected \"Ponte sob a Chuva\", got \"Ponte Sob a Chuva\"",
   "text.capitalize#[\"dias até a festa\"]": "differs from the contract: expected \"Dias até a Festa\", got \"Dias Até a Festa\"",
   "text.capitalize#[\"mora num sítio\"]": "differs from the contract: expected \"Mora num Sítio\", got \"Mora Num Sítio\"",
+  "text.capitalize#ltda-me-not-last": "differs from the contract: expected \"Fulano LTDA-Me Centro\", got \"Fulano LTDA-ME Centro\"",
+  "text.capitalize#hyphen-me-alone": "differs from the contract: expected \"-Me\", got \"-ME\"",
   "serviceItem.get#[1.01]": "not expressible in Rust: argument 0 is &str in Rust, the case passes 1.01",
   "serviceItem.get#[-101]": "not expressible in Rust: argument 0 is &str in Rust, the case passes -101",
   "serviceItem.isValid#[1.01]": "not expressible in Rust: argument 0 is &str in Rust, the case passes 1.01",
