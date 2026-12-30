@@ -164,4 +164,12 @@ mod tests {
         assert!(is_valid("07", tax("cofins")));
         assert!(is_valid("1-10", tax("icms")));
     }
+
+    #[test]
+    fn test_icms_codes_of_the_fuels() {
+        for code in ["002", "015", "053", "061"] {
+            assert!(is_valid(code, None), "{}", code);
+        }
+        assert!(!is_valid("012", None));
+    }
 }

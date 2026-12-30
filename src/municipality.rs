@@ -269,6 +269,14 @@ mod tests {
     }
 
     #[test]
+    fn test_renamed_municipality() {
+        let name = "Ribeirãozinho do Maranhão";
+        assert_eq!(get_by_code("2104552").unwrap().name, name);
+        assert_eq!(get_code_by_name(name, "MA"), Some("2104552".to_string()));
+        assert_eq!(get_code_by_name("Governador Edison Lobão", "MA"), None);
+    }
+
+    #[test]
     fn test_get_code_by_name_apostrophe() {
         for apostrophe in ["'", "’", "‘", "´", "`"] {
             let name = format!("Santa Bárbara d{apostrophe}Oeste");
