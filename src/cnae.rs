@@ -32,46 +32,6 @@ fn table() -> &'static HashMap<String, String> {
     })
 }
 
-/// Parses a value against a grouped digit pattern: either bare digits (no
-/// longer than the total width, left-padded with zeros), or the full masked
-/// form (each group boundary separated by one of ` `, `.`, `-` or `/`).
-fn parse_grouped(value: &str, group_sizes: &[usize]) -> Option<String> {
-    let total: usize = group_sizes.iter().sum();
-    let chars: Vec<char> = value.chars().collect();
-
-    if !chars.is_empty() && chars.len() <= total && chars.iter().all(|c| c.is_ascii_digit()) {
-        return Some(format!("{:0>width$}", value, width = total));
-    }
-
-    let expected_len = total + (group_sizes.len() - 1);
-    if chars.len() != expected_len {
-        return None;
-    }
-
-    let mut code = String::new();
-    let mut pos = 0;
-    for (i, &size) in group_sizes.iter().enumerate() {
-        for _ in 0..size {
-            if !chars[pos].is_ascii_digit() {
-                return None;
-            }
-            code.push(chars[pos]);
-            pos += 1;
-        }
-        if i < group_sizes.len() - 1 {
-            if !matches!(chars[pos], ' ' | '.' | '-' | '/') {
-                return None;
-            }
-            pos += 1;
-        }
-    }
-    Some(code)
-}
-
-fn normalize(value: &str) -> Option<String> {
-    parse_grouped(value, &[4, 1, 2])
-}
-
 fn apply_grouped_mask(digits: &str, group_sizes: &[usize], separators: &[&str]) -> String {
     let mut result = String::new();
     let mut pos = 0;
@@ -166,7 +126,7 @@ pub fn parse(value: &str) -> String {
 /// assert!(!is_valid("0000000"));
 /// ```
 pub fn is_valid(value: &str) -> bool {
-    match normalize(value) {
+    match mask::lookup_code(value, &[4, 1, 2]) {
         Some(code) => table().contains_key(&code),
         None => false,
     }
@@ -191,7 +151,7 @@ pub struct Cnae {
 /// assert_eq!(cnae.description, "DESENVOLVIMENTO DE PROGRAMAS DE COMPUTADOR SOB ENCOMENDA");
 /// ```
 pub fn get(value: &str) -> Option<Cnae> {
-    let code = normalize(value)?;
+    let code = mask::lookup_code(value, &[4, 1, 2])?;
     table().get(&code).map(|description| Cnae {
         code,
         description: description.clone(),
@@ -260,5 +220,12 @@ mod tests {
         assert_eq!(format_with_options("111301", None), format("111301"));
         assert_eq!(format_with_options("", pad(true)), "");
         assert_eq!(format_with_options("abc", pad(true)), "");
+    }
+
+    #[test]
+    fn test_is_valid_with_separators() {
+        assert!(is_valid(" 6201--5//01 "));
+        assert!(!is_valid("6-201--5//01"));
+        assert!(!is_valid("6201--5//01-"));
     }
 }

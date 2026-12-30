@@ -89,17 +89,12 @@ fn tables() -> &'static Tables {
     })
 }
 
-/// Normalize a legal nature code by removing non-digit characters.
+/// Reads the 4 digits of a legal nature code, whose only separator is the one
+/// before the last digit.
 ///
 /// Accepts formats like "2062" or "206-2" and returns "2062".
 fn normalize(code: &str) -> Option<String> {
-    let digits: String = code.chars().filter(|c| c.is_ascii_digit()).collect();
-
-    if digits.len() == 4 {
-        Some(digits)
-    } else {
-        None
-    }
+    mask::digit_groups(code, &[3, 1])
 }
 
 /// Check if a string corresponds to a valid *Natureza Jurídica* (Legal
@@ -113,6 +108,7 @@ fn normalize(code: &str) -> Option<String> {
 ///
 /// assert_eq!(is_valid("2062"), true);
 /// assert_eq!(is_valid("206-2"), true);
+/// assert_eq!(is_valid("20-62"), false);
 /// assert_eq!(is_valid("9999"), false);
 /// ```
 pub fn is_valid(code: &str) -> bool {
@@ -230,7 +226,6 @@ pub fn list_by_category(
     category: &str,
     options: Option<GetLegalNaturesByCategoryOptions>,
 ) -> Vec<LegalNature> {
-    let category = category.trim();
     if category.len() != 1 || !category.chars().all(|c| c.is_ascii_digit()) {
         return Vec::new();
     }
@@ -513,5 +508,17 @@ mod tests {
             assert!(legacy.legacy);
             assert_eq!(legacy.current_code.as_deref(), current, "{}", code);
         }
+    }
+
+    #[test]
+    fn test_is_valid_checks_the_separators() {
+        for code in ["206-2", " 206.-2 ", "206/2"] {
+            assert!(is_valid(code), "{}", code);
+        }
+        for code in ["2062a", "20-62", "-2062", "2062-", "2-0-6-2", "206_2"] {
+            assert!(!is_valid(code), "{}", code);
+            assert_eq!(get_description(code), None);
+        }
+        assert!(list_by_category(" 2", None).is_empty());
     }
 }

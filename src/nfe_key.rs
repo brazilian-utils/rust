@@ -7,16 +7,31 @@ use crate::mask;
 /// scope).
 const XML_ID_PREFIXES: &[&str] = &["NFe", "CTe", "MDFe", "BPe", "NF3e", "NFCom"];
 
-const VALID_MODELS: &[&str] = &["55", "65", "57", "58", "67", "64", "63", "66", "62"];
+/// The emission types (`tpEmis`) that each document model accepts. A model that
+/// has no access key accepts none.
+fn emission_types(model: &str) -> &'static str {
+    match model {
+        "55" | "65" => "12345679",
+        "57" => "134578",
+        "58" => "123",
+        "62" | "63" | "66" => "12",
+        "64" => "1278",
+        "67" => "1578",
+        _ => "",
+    }
+}
 
 fn strip_prefix(value: &str) -> &str {
-    let trimmed = value.trim();
-    for prefix in XML_ID_PREFIXES {
-        if let Some(rest) = trimmed.strip_prefix(prefix) {
-            return rest;
-        }
-    }
-    trimmed
+    let trimmed = value.trim_matches(mask::is_space);
+    XML_ID_PREFIXES
+        .iter()
+        .find_map(|prefix| {
+            let start = trimmed.get(..prefix.len())?;
+            start
+                .eq_ignore_ascii_case(prefix)
+                .then(|| &trimmed[prefix.len()..])
+        })
+        .unwrap_or(trimmed)
 }
 
 /// Maps the 2-digit `cUF` field to its state abbreviation.
@@ -53,31 +68,9 @@ fn state_code_for_cuf(cuf: &str) -> Option<&'static str> {
     })
 }
 
-fn apply_grouped_mask(digits: &str, group_sizes: &[usize], separators: &[&str]) -> String {
-    let mut result = String::new();
-    let mut pos = 0;
-
-    for (i, &size) in group_sizes.iter().enumerate() {
-        if pos >= digits.len() {
-            break;
-        }
-        let end = (pos + size).min(digits.len());
-        result.push_str(&digits[pos..end]);
-        pos = end;
-
-        if pos >= digits.len() {
-            break;
-        }
-        if i < separators.len() {
-            result.push_str(separators[i]);
-        }
-    }
-
-    result
-}
-
-/// Removes the formatting of a DF-e access key and keeps only digits,
-/// capped to 44 digits. The XML `Id` prefixes are stripped first.
+/// Removes the formatting of a DF-e access key, capped to 44 characters. Keeps
+/// the digits and, in the first 12 positions of the CNPJ, the letters, in upper
+/// case. The XML `Id` prefixes are stripped first.
 ///
 /// # Examples
 ///
@@ -90,11 +83,14 @@ fn apply_grouped_mask(digits: &str, group_sizes: &[usize], separators: &[&str]) 
 /// );
 /// ```
 pub fn parse(value: &str) -> String {
-    strip_prefix(value)
-        .chars()
-        .filter(|c| c.is_ascii_digit())
-        .take(44)
-        .collect()
+    let mut key = String::new();
+    for c in strip_prefix(value).chars() {
+        let is_tax_id = (6..18).contains(&key.len()) && c.is_ascii_alphabetic();
+        if key.len() < 44 && (c.is_ascii_digit() || is_tax_id) {
+            key.push(c.to_ascii_uppercase());
+        }
+    }
+    key
 }
 
 /// Formats a DF-e access key into groups of 4 digits separated by spaces,
@@ -113,8 +109,7 @@ pub fn parse(value: &str) -> String {
 /// assert_eq!(format("12345"), "1234 5");
 /// ```
 pub fn format(value: &str) -> String {
-    let digits = parse(value);
-    apply_grouped_mask(&digits, &[4; 11], &[" "; 10])
+    format_with_options(value, None)
 }
 
 /// Options of [`format_with_options`].
@@ -150,7 +145,7 @@ fn check_digit(base43: &str) -> u32 {
     let mut weight = 2u32;
     let mut sum = 0u32;
     for c in base43.chars().rev() {
-        sum += c.to_digit(10).unwrap_or(0) * weight;
+        sum += (c as u32 - '0' as u32) * weight;
         weight = if weight == 9 { 2 } else { weight + 1 };
     }
     let rem = sum % 11;
@@ -161,40 +156,16 @@ fn check_digit(base43: &str) -> u32 {
     }
 }
 
-/// Returns whether every character of `digits` is the same.
-fn is_all_repeated(digits: &str) -> bool {
-    let mut chars = digits.chars();
-    match chars.next() {
-        Some(first) => chars.all(|c| c == first),
-        None => false,
-    }
-}
-
-/// Returns whether `digits` is a strictly ascending run of consecutive
-/// digits (e.g. `"01234567"` or `"12345678"`).
-fn is_ascending_sequential(digits: &str) -> bool {
-    let chars: Vec<u32> = digits.chars().filter_map(|c| c.to_digit(10)).collect();
-    if chars.len() != digits.len() || chars.len() < 2 {
-        return false;
-    }
-    chars.windows(2).all(|w| w[1] == w[0] + 1)
-}
-
-/// Returns whether `digits` is a strictly descending run of consecutive
-/// digits (e.g. `"87654321"` or `"76543210"`).
-fn is_descending_sequential(digits: &str) -> bool {
-    let chars: Vec<u32> = digits.chars().filter_map(|c| c.to_digit(10)).collect();
-    if chars.len() != digits.len() || chars.len() < 2 {
-        return false;
-    }
-    chars.windows(2).all(|w| w[1] + 1 == w[0])
-}
-
 /// Validates a 44-digit DF-e access key.
 ///
 /// The `cUF` must be a state, the model one of the DF-e models this module
-/// covers and the document number (`nNF`) not all zeros. The check digit is
-/// a modulus 11 over the first 43 digits.
+/// covers, the month and the emission type (`tpEmis`) ones that the model accepts
+/// and the document number (`nNF`) not all zeros. The first 12 characters of the
+/// CNPJ may be letters. The check digit is a modulus 11 over the first 43
+/// characters.
+///
+/// White space, `.`, `-` and `/` are accepted between the printed groups of 4,
+/// and the XML `Id` prefix may be in any case.
 ///
 /// # Examples
 ///
@@ -206,47 +177,42 @@ fn is_descending_sequential(digits: &str) -> bool {
 /// assert!(!is_valid("35170458716523000119550010000000001000123457"));
 /// ```
 pub fn is_valid(value: &str) -> bool {
-    let digits = parse(value);
+    let key = match mask::groups(strip_prefix(value), &[4; 11]) {
+        Some(key) => key,
+        None => return false,
+    };
 
-    if digits.len() != 44 {
+    // Only the first 12 characters of the CNPJ may be letters.
+    let is_numeric = |part: &str| part.bytes().all(|b| b.is_ascii_digit());
+    if !is_numeric(&key[..6]) || !is_numeric(&key[18..]) {
         return false;
     }
 
-    let cuf = &digits[0..2];
-    if state_code_for_cuf(cuf).is_none() {
+    if state_code_for_cuf(&key[..2]).is_none() || !matches!(key[4..6].parse(), Ok(1..=12)) {
         return false;
     }
 
-    let model = &digits[20..22];
-    if !VALID_MODELS.contains(&model) {
+    let model = &key[20..22];
+    if !emission_types(model).contains(&key[34..35]) {
         return false;
     }
 
-    let nnf = &digits[25..34];
-    if nnf.chars().all(|c| c == '0') {
+    let nnf = &key[25..34];
+    if nnf == "000000000" {
         return false;
     }
 
     // Rule B03-10: only applies to NF-e (55) and NFC-e (65). The `cNF` field
-    // must not be all-repeated-digits, ascending-sequential,
-    // descending-sequential, or equal to `nNF`.
+    // must not be one digit repeated, 8 digits in sequence or equal to `nNF`.
     if model == "55" || model == "65" {
-        let cnf = &digits[35..43];
-        if is_all_repeated(cnf) || is_ascending_sequential(cnf) || is_descending_sequential(cnf) {
+        let cnf = &key[35..43];
+        let is_sequence = "1234567890123456789".contains(cnf);
+        if mask::is_repeated(cnf) || is_sequence || nnf == format!("0{}", cnf) {
             return false;
-        }
-        if let (Ok(cnf_num), Ok(nnf_num)) = (cnf.parse::<u64>(), nnf.parse::<u64>()) {
-            if cnf_num == nnf_num {
-                return false;
-            }
         }
     }
 
-    let base43 = &digits[0..43];
-    let expected = check_digit(base43);
-    let actual = digits.chars().nth(43).and_then(|c| c.to_digit(10));
-
-    actual == Some(expected)
+    key[43..].parse() == Ok(check_digit(&key[..43]))
 }
 
 /// Parsed fields of a DF-e access key, as returned by [`get_info`].
@@ -260,6 +226,9 @@ pub struct NfeKeyInfo {
     pub series: u32,
     pub number: u64,
     pub emission_type: u32,
+    /// Authorization site (`nSiteAutoriz`), only in the NFCom (62) and the NF3e
+    /// (66).
+    pub authorization_site: Option<u32>,
     pub code: String,
     pub check_digit: u32,
 }
@@ -292,7 +261,14 @@ pub fn get_info(value: &str) -> Option<NfeKeyInfo> {
     let series = digits[22..25].parse().ok()?;
     let number = digits[25..34].parse().ok()?;
     let emission_type = digits[34..35].parse().ok()?;
-    let code = digits[35..43].to_string();
+    // The models 62 and 66 spend the first digit of the code on the site.
+    let has_site = matches!(model.as_str(), "62" | "66");
+    let authorization_site = if has_site {
+        digits[35..36].parse().ok()
+    } else {
+        None
+    };
+    let code = digits[if has_site { 36 } else { 35 }..43].to_string();
     let check_digit = digits[43..44].parse().ok()?;
 
     Some(NfeKeyInfo {
@@ -304,6 +280,7 @@ pub fn get_info(value: &str) -> Option<NfeKeyInfo> {
         series,
         number,
         emission_type,
+        authorization_site,
         code,
         check_digit,
     })
@@ -367,9 +344,13 @@ mod tests {
         assert!(!is_valid(&key_with(None, Some("01234567"))));
         assert!(!is_valid(&key_with(None, Some("12345678"))));
 
-        // Descending sequential cNF.
-        assert!(!is_valid(&key_with(None, Some("87654321"))));
-        assert!(!is_valid(&key_with(None, Some("76543210"))));
+        assert!(!is_valid(&key_with(None, Some("90123456"))));
+
+        // The number of the document.
+        assert!(!is_valid(&key_with(None, Some("00000012"))));
+
+        // The rule does not mention the descending order.
+        assert!(is_valid(&key_with(None, Some("87654321"))));
     }
 
     #[test]
@@ -429,5 +410,50 @@ mod tests {
         assert_eq!(format_with_options("123458", None), format("123458"));
         assert_eq!(format_with_options("", pad(true)), "");
         assert_eq!(format_with_options("abc", pad(true)), "");
+    }
+
+    /// Puts `characters` at `position` of `VALID_KEY` and fixes the check digit.
+    fn key_at(position: usize, characters: &str) -> String {
+        let mut base = VALID_KEY[..43].to_string();
+        base.replace_range(position..position + characters.len(), characters);
+        format!("{}{}", base, check_digit(&base))
+    }
+
+    #[test]
+    fn test_is_valid_checks_month_and_emission_type() {
+        assert!(is_valid(&key_at(4, "12")));
+        assert!(!is_valid(&key_at(4, "00")));
+        assert!(!is_valid(&key_at(4, "13")));
+        assert!(is_valid(&key_at(34, "9")));
+        assert!(!is_valid(&key_at(34, "8")));
+        assert!(!is_valid(&key_at(34, "0")));
+        assert!(!is_valid(&key_at(20, "59")));
+    }
+
+    #[test]
+    fn test_alphanumeric_cnpj() {
+        let key = key_at(6, "12ABC34501DE35");
+        assert!(is_valid(&key));
+        assert!(is_valid(&key.to_lowercase()));
+        assert_eq!(get_info(&key).unwrap().tax_id, "12ABC34501DE35");
+        assert_eq!(parse(&format!("nfe{}", key.to_lowercase())), key);
+        assert_eq!(parse("3517a04"), "351704");
+        assert!(!is_valid(&key_at(18, "A9")));
+    }
+
+    #[test]
+    fn test_is_valid_checks_the_groups() {
+        assert!(is_valid(&format!(" nfe {} ", format(VALID_KEY))));
+        assert!(!is_valid(&format!("{}-", VALID_KEY)));
+        assert!(!is_valid(&format!("35-{}", &VALID_KEY[2..])));
+        assert!(!is_valid(&format!("{}a", VALID_KEY)));
+    }
+
+    #[test]
+    fn test_authorization_site() {
+        let info = get_info(&key_at(20, "62")).unwrap();
+        assert_eq!(info.authorization_site, Some(0));
+        assert_eq!(info.code, "0012345");
+        assert_eq!(get_info(VALID_KEY).unwrap().authorization_site, None);
     }
 }
