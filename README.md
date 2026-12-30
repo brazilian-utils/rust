@@ -665,10 +665,7 @@ use chrono::NaiveDate;
 
 // Verificar se é feriado nacional
 let natal = NaiveDate::from_ymd_opt(2024, 12, 25).unwrap();
-assert_eq!(
-    date_utils::is_holiday(Some(IsHolidayParams { date: Some(natal), uf: None })),
-    Some(true)
-);
+assert!(date_utils::is_holiday(Some(IsHolidayParams { date: Some(natal), uf: None })));
 
 // Converter data para texto
 assert_eq!(
@@ -1419,10 +1416,7 @@ use chrono::NaiveDate;
 
 // Check if a date is a national holiday
 let christmas = NaiveDate::from_ymd_opt(2024, 12, 25).unwrap();
-assert_eq!(
-    date_utils::is_holiday(Some(IsHolidayParams { date: Some(christmas), uf: None })),
-    Some(true)
-);
+assert!(date_utils::is_holiday(Some(IsHolidayParams { date: Some(christmas), uf: None })));
 
 // Convert date to text
 assert_eq!(
