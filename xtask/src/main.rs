@@ -19,6 +19,7 @@ mod ibs_cbs;
 mod isbn_ranges;
 mod legal_natures;
 mod markup;
+mod municipalities;
 mod municipality_area_codes;
 mod nbs;
 mod ncm;
@@ -44,6 +45,7 @@ const GENERATORS: &[(&str, Generator)] = &[
     ("ibs_cbs", ibs_cbs::generate),
     ("isbn_ranges", isbn_ranges::generate),
     ("legal_natures", legal_natures::generate),
+    ("municipalities", municipalities::generate),
     ("municipality_area_codes", municipality_area_codes::generate),
     ("nbs", nbs::generate),
     ("ncm", ncm::generate),
