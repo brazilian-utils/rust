@@ -113,7 +113,7 @@ pub fn list(state_code: Option<&str>) -> Vec<Municipality> {
 }
 
 /// Normalizes a name for a loose match: accents, case and the amount of
-/// whitespace are ignored.
+/// whitespace are ignored, and `’`, `‘`, `´` and `` ` `` are read as `'`.
 fn match_key(value: &str) -> String {
     value
         .nfd()
@@ -122,6 +122,7 @@ fn match_key(value: &str) -> String {
         .split_whitespace()
         .collect::<Vec<_>>()
         .join(" ")
+        .replace(['’', '‘', '´', '`'], "'")
         .to_uppercase()
 }
 
@@ -153,9 +154,9 @@ fn by_area_code() -> &'static HashMap<u32, Vec<&'static Municipality>> {
 
 /// Returns the 7-digit IBGE code of a municipality, from its name and state.
 ///
-/// The name ignores accents, case and extra whitespace. The state is
-/// required because municipalities of different states share names. The
-/// lookup is offline.
+/// The name ignores accents, case, extra whitespace and which apostrophe it
+/// has (`d'Oeste` or `d’Oeste`). The state is required because municipalities
+/// of different states share names. The lookup is offline.
 ///
 /// # Arguments
 ///
@@ -265,6 +266,14 @@ mod tests {
 
         let all = list(None);
         assert!(all.len() > 5000);
+    }
+
+    #[test]
+    fn test_get_code_by_name_apostrophe() {
+        for apostrophe in ["'", "’", "‘", "´", "`"] {
+            let name = format!("Santa Bárbara d{apostrophe}Oeste");
+            assert_eq!(get_code_by_name(&name, "SP"), Some("3545803".to_string()));
+        }
     }
 
     #[test]
