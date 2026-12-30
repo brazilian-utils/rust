@@ -752,10 +752,12 @@ fn registry() -> BTreeMap<&'static str, Adapter> {
                     "merchantCity",
                     "amount",
                     "txid",
+                    "description",
                 ],
             )?;
             ok(pix_payload::generate(
                 pix_payload::GeneratePixPayloadParams {
+                    description: p.opt_string("description")?,
                     key: p.opt_string("key")?,
                     url: p.opt_string("url")?,
                     merchant_name: p.string("merchantName")?,
@@ -770,7 +772,8 @@ fn registry() -> BTreeMap<&'static str, Adapter> {
                 json!({
                     "key": i.key, "url": i.url, "merchantName": i.merchant_name,
                     "merchantCity": i.merchant_city, "pointOfInitiation": i.point_of_initiation,
-                    "amount": i.amount, "txid": i.txid,
+                    "amount": i.amount, "txid": i.txid, "description": i.description,
+                    "withdrawalFacilitator": i.withdrawal_facilitator,
                 })
             }))
         }),

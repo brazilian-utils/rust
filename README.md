@@ -609,11 +609,11 @@ use brazilian_utils::bank_account::IsValidBankAccountParams;
 let banco = bank::get_by_code("1").unwrap();
 assert_eq!(banco.name, "Banco do Brasil S.A.");
 
-// Conta bancária: validação genérica (módulo 10 ou 11)
+// Conta bancária: dígito verificador pela regra de cada banco
 let params = IsValidBankAccountParams {
     bank_code: "001".to_string(),
-    agency: "1234".to_string(),
-    account: "123456".to_string(),
+    agency: "1584".to_string(),
+    account: "00210169".to_string(),
     digit: "6".to_string(),
 };
 assert!(bank_account::is_valid(&params));
@@ -1363,11 +1363,11 @@ use brazilian_utils::bank_account::IsValidBankAccountParams;
 let bank_info = bank::get_by_code("1").unwrap();
 assert_eq!(bank_info.name, "Banco do Brasil S.A.");
 
-// Bank account: generic validation (modulus 10 or 11)
+// Bank account: check digit by the rule of each bank
 let params = IsValidBankAccountParams {
     bank_code: "001".to_string(),
-    agency: "1234".to_string(),
-    account: "123456".to_string(),
+    agency: "1584".to_string(),
+    account: "00210169".to_string(),
     digit: "6".to_string(),
 };
 assert!(bank_account::is_valid(&params));

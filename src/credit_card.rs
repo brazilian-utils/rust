@@ -1,5 +1,7 @@
 //! Credit/debit card (payment card) utilities.
 
+use crate::mask;
+
 /// Validates a payment card number (credit or debit) using the Luhn
 /// algorithm: 12 to 19 digits and a Luhn check digit.
 ///
@@ -27,23 +29,14 @@
 /// assert!(!is_valid("0000000000000000"));
 /// ```
 pub fn is_valid(value: &str) -> bool {
-    let cleaned: String = value
-        .chars()
-        .filter(|c| !c.is_whitespace() && *c != '.' && *c != '-' && *c != '/')
-        .collect();
+    let digits = match mask::separated_digits(value) {
+        Some(digits) => digits,
+        None => return false,
+    };
 
-    if cleaned.len() < 12 || cleaned.len() > 19 || !cleaned.chars().all(|c| c.is_ascii_digit()) {
-        return false;
-    }
-
-    if cleaned
-        .chars()
-        .all(|c| c == cleaned.chars().next().unwrap())
-    {
-        return false;
-    }
-
-    luhn_checksum(&cleaned) % 10 == 0
+    (12..=19).contains(&digits.len())
+        && !mask::is_repeated(&digits)
+        && luhn_checksum(&digits) % 10 == 0
 }
 
 /// Computes the Luhn sum of a digit string (from the rightmost digit).
@@ -83,5 +76,12 @@ mod tests {
         assert!(!is_valid("60110000000"));
         assert!(!is_valid("abcdabcdabcd"));
         assert!(!is_valid(""));
+    }
+
+    #[test]
+    fn test_separators_only_between_digits() {
+        assert!(is_valid(" 4111-1111 1111.1111 "));
+        assert!(!is_valid("-4111111111111111"));
+        assert!(!is_valid("4111111111111111."));
     }
 }
