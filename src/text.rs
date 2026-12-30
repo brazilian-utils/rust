@@ -153,6 +153,10 @@ fn is_state_code_position(output: &[String], next: &Next) -> bool {
             .any(|separator| written.ends_with(separator))
 }
 
+fn is_company_designation(written: &str) -> bool {
+    COMPANY_DESIGNATIONS.contains(&written.to_uppercase().as_str())
+}
+
 /// Puts the first letter in upper case and the others in lower case. A letter whose
 /// upper case is more than one letter ("ß") stays as it is.
 fn capitalize_word(word: &str) -> String {
@@ -193,6 +197,7 @@ fn capitalize_word(word: &str) -> String {
 /// assert_eq!(capitalize("esponja vegetal", None), "Esponja Vegetal");
 /// assert_eq!(capitalize("fulano de tal", None), "Fulano de Tal");
 /// assert_eq!(capitalize("empresa ltda", None), "Empresa LTDA");
+/// assert_eq!(capitalize("empresa ltda-me", None), "Empresa LTDA-ME");
 /// assert_eq!(capitalize("santa bárbara d'oeste/sp", None), "Santa Bárbara d'Oeste/SP");
 /// ```
 pub fn capitalize(value: &str, options: Option<CapitalizeOptions>) -> String {
@@ -244,10 +249,19 @@ pub fn capitalize(value: &str, options: Option<CapitalizeOptions>) -> String {
             && starts_with(tokens.get(i + 1).copied(), is_apostrophe)
             && tokens.get(i + 2).copied().is_some_and(is_word);
         let is_preposition = !is_first_word && next.is_joined && prepositions.contains(&lower);
-        // "me" is a pronoun, unless it ends the name of a company.
+        // "me" is a pronoun, unless it ends the name of a company. After a hyphen it
+        // is one only when the hyphen follows another designation ("LTDA-ME").
+        let is_enclitic = || {
+            starts_with(previous, |c| c != '/' && is_joiner(c))
+                && !output
+                    .iter()
+                    .rev()
+                    .nth(1)
+                    .is_some_and(|written| is_company_designation(written))
+        };
         let is_uppercase_position = || {
             upper != "ME"
-                || !starts_with(previous, |c| c != '/' && is_joiner(c))
+                || !is_enclitic()
                     && (next.designation.is_empty()
                         || next.is_joined
                             && COMPANY_DESIGNATIONS.contains(&next.designation.as_str())
@@ -294,6 +308,28 @@ mod tests {
         assert_eq!(capitalize("fulano comércio me", None), "Fulano Comércio ME");
         assert_eq!(capitalize("fulano me ltda", None), "Fulano ME LTDA");
         assert_eq!(capitalize("diga-me a verdade", None), "Diga-Me a Verdade");
+    }
+
+    #[test]
+    fn test_capitalize_me_after_another_designation() {
+        for (value, expected) in [
+            ("fulano comércio ltda-me", "Fulano Comércio LTDA-ME"),
+            ("fulano s/a-me", "Fulano S/A-ME"),
+            ("fulano ltda-me epp", "Fulano LTDA-ME EPP"),
+            ("fulano ltda-me centro", "Fulano LTDA-Me Centro"),
+            ("-me", "-Me"),
+            ("não-me-toque", "Não-Me-Toque"),
+        ] {
+            assert_eq!(capitalize(value, None), expected);
+        }
+        let options = CapitalizeOptions {
+            uppercase_words: Some(vec!["ME".to_string()]),
+            prepositions: None,
+        };
+        assert_eq!(
+            capitalize("fulano ltda-me", Some(options)),
+            "Fulano Ltda-ME"
+        );
     }
 
     #[test]
